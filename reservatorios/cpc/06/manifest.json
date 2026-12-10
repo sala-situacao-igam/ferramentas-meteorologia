@@ -21,7 +21,8 @@
       "atualizado_no_cpc": "2026-12-09T12:31:55+00:00",
       "baixado_em": "2026-12-09T14:21:03+00:00",
       "bytes": 71171,
-      "sha256": "39cd2d0a4b6be51d08d90ba898a73be9b8cd314ab469f93336e157a0a896f465"
+      "sha256": "39cd2d0a4b6be51d08d90ba898a73be9b8cd314ab469f93336e157a0a896f465",
+      "erro": "<urlopen error [Errno 111] Connection refused>"
     },
     "24h": {
       "descricao": "GFS 24 h",
@@ -79,5 +80,5 @@
       "sha256": "0f2eef286cd5a4b886c8b37d02fb1dbe6dd4617fcc3841a5082becb5d40df33b"
     }
   },
-  "atualizado_em": "2026-12-09T14:21:03+00:00"
+  "atualizado_em": "2026-12-10T11:20:27+00:00"
 }
