@@ -65,7 +65,8 @@
       "atualizado_no_cpc": "2026-12-14T12:41:14+00:00",
       "baixado_em": "2026-12-14T14:15:42+00:00",
       "bytes": 24541,
-      "sha256": "220cf0131f7ac5fb6aeb127f147fb7dcbc9cc806d7050fa895d426b0c15ec6c4"
+      "sha256": "220cf0131f7ac5fb6aeb127f147fb7dcbc9cc806d7050fa895d426b0c15ec6c4",
+      "erro": "<urlopen error [Errno 111] Connection refused>"
     },
     "prob100_week2": {
       "descricao": "GEFS prob. >100 mm Week 2",
@@ -79,5 +80,5 @@
       "sha256": "8d1a46045bc21766f5053c453bee5adb18032636d7be1204fea4eccfdb003351"
     }
   },
-  "atualizado_em": "2026-12-14T14:15:42+00:00"
+  "atualizado_em": "2026-12-14T18:20:30+00:00"
 }
