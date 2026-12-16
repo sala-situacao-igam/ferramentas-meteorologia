@@ -151,8 +151,7 @@ def ler_soi(texto, ref=None):
                 cab = ""
             if l.strip() and not re.match(r"^\s*YEAR", l, re.I):
                 ult_texto = " ".join(l.split())
-                if not cab:
-                    cab = ult_texto
+                cab = (cab + " / " + ult_texto) if cab else ult_texto   # todo o texto entre um bloco e o seguinte
     blocos = [b for b in blocos if len(b["linhas"]) >= 600]
     if not blocos:
         raise ValueError("nenhum bloco de dados reconhecido no arquivo soi")
@@ -166,7 +165,7 @@ def ler_soi(texto, ref=None):
             com = [r for r in bl["linhas"] if (r[0], r[1]) in d]
             return sum(abs(r[2] - d[(r[0], r[1])]) <= 0.05 for r in com) / max(1, len(com))
         escolhido = max(blocos, key=nota)
-    return escolhido["linhas"], f"bloco {blocos.index(escolhido) + 1} de {len(blocos)} ({escolhido['cab'][:60]})"
+    return escolhido["linhas"], f"bloco {blocos.index(escolhido) + 1} de {len(blocos)} ({escolhido['cab'][-70:]})"
 
 
 # ---------------------------------------------------------------- 3. probabilidades
