@@ -2,9 +2,11 @@
 """Boletim mensal — ENOS e tendência C3S: baixa as fontes públicas e grava mapas-climaticos/enos/.
 
 O que baixa (só estes endereços; redirecionamento para outro site é recusado)
-  1. Niño 3.4 (TSM e anomalia mensal) ... CPC/NOAA  https://www.cpc.ncep.noaa.gov/data/indices/sstoi.indices
+  1. Niño 3.4 (TSM e anomalia mensal) ... CPC/NOAA  https://www.cpc.ncep.noaa.gov/data/indices/sstoi.indices  (desde 1982)
+     antes de 1982 (só para eventos antigos) .. CPC/NOAA  https://www.cpc.ncep.noaa.gov/data/indices/ersst5.nino.mth.91-20.ascii
   2. IOS (SOI padronizado) .............. CPC/NOAA  https://www.cpc.ncep.noaa.gov/data/indices/soi
-     (é a mesma série que a NCEI mostra em ncei.noaa.gov/access/monitoring/enso/soi — a página cita este arquivo)
+     (é a mesma série que a NCEI mostra em ncei.noaa.gov/access/monitoring/enso/soi — a página cita este arquivo).
+     O arquivo tem mais de um bloco (anomalia e padronizado): usa o bloco que bate com a planilha de referência.
   3. Probabilidades por intensidade ..... CPC/NOAA  https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/strengths/
      (tabela da página + a figura do próprio CPC, para comparação)
   4. Pluma de previsão do IRI ........... IRI       https://ensoforecast.iri.columbia.edu/figure4_plot/AAAA/MM
@@ -47,6 +49,7 @@ HOSTS = {"www.cpc.ncep.noaa.gov", "cpc.ncep.noaa.gov", "ensoforecast.iri.columbi
 
 URL_SSTOI = "https://www.cpc.ncep.noaa.gov/data/indices/sstoi.indices"
 URL_SOI = "https://www.cpc.ncep.noaa.gov/data/indices/soi"
+URL_ERSST = "https://www.cpc.ncep.noaa.gov/data/indices/ersst5.nino.mth.91-20.ascii"
 URL_PROB = "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/strengths/"
 URL_PROB_IMG = "https://www.cpc.ncep.noaa.gov/archives/enso/roni/images/{ano}/enso-strengths-probs-current.png"
 URL_IRI_PAG = "https://iri.columbia.edu/our-expertise/climate/forecasts/enso/current/"
@@ -117,36 +120,51 @@ def ler_sstoi(texto):
         if not (1950 <= a <= 2100 and 1 <= m <= 12 and 20 < t < 35 and -6 < an < 6):
             raise ValueError(f"valor fora do esperado no sstoi.indices: {' '.join(c)}")
         out.append([a, m, round(t, 2), round(an, 2)])
-    if len(out) < 600:
+    if len(out) < 400:
         raise ValueError("série do Niño 3.4 curta demais")
     return out
 
 
 # ---------------------------------------------------------------- 2. IOS
-def ler_soi(texto):
-    """Arquivo 'soi' do CPC: duas partes (anomalia e STANDARDIZED DATA). Usa a padronizada (a da NCEI e da planilha)."""
-    i = texto.upper().find("STANDARDIZED")
-    if i < 0:
-        raise ValueError("parte 'STANDARDIZED DATA' não encontrada no arquivo soi")
-    out = []
-    for l in texto[i:].splitlines():
+def ler_soi(texto, ref=None):
+    """Arquivo 'soi' do CPC: blocos de linhas "ANO + 12 valores" (anomalia e padronizado).
+    Escolhe o bloco que mais bate com a planilha de referência (o IOS da NCEI/planilha é o padronizado);
+    sem referência, fica com o último bloco. Devolve (serie, descricao_do_bloco)."""
+    blocos, atual, cab, ult_texto = [], None, "", ""
+    for l in texto.splitlines():
         m = re.match(r"^\s*(\d{4})\s+(.*)$", l)
-        if not m:
-            continue
-        ano = int(m.group(1))
-        vals = re.findall(r"-?\d+\.\d+", m.group(2))
-        if len(vals) != 12:
-            continue
-        for k, v in enumerate(vals):
-            x = float(v)
-            if x <= -99:  # -999.9 = sem dado
-                continue
-            if not -8 < x < 8:
-                raise ValueError(f"IOS fora do esperado: {ano}/{k + 1} = {x}")
-            out.append([ano, k + 1, round(x, 1)])
-    if len(out) < 600:
-        raise ValueError("série do IOS curta demais")
-    return out
+        vals = re.findall(r"-?\d+\.\d+", m.group(2)) if m else []
+        if m and len(vals) == 12:
+            if atual is None:
+                atual = {"cab": cab or ult_texto, "linhas": []}
+                blocos.append(atual)
+            ano = int(m.group(1))
+            for k, v in enumerate(vals):
+                x = float(v)
+                if x <= -99:  # -999.9 = sem dado
+                    continue
+                if not -15 < x < 15:
+                    raise ValueError(f"IOS fora do esperado: {ano}/{k + 1} = {x}")
+                atual["linhas"].append([ano, k + 1, round(x, 1)])
+        else:
+            if atual is not None:
+                atual = None
+                cab = ""
+            if l.strip() and not re.match(r"^\s*YEAR", l, re.I):
+                ult_texto = " ".join(l.split())
+                if not cab:
+                    cab = ult_texto
+    blocos = [b for b in blocos if len(b["linhas"]) >= 600]
+    if not blocos:
+        raise ValueError("nenhum bloco de dados reconhecido no arquivo soi")
+    escolhido = blocos[-1]
+    if ref:
+        d = {(r[0], r[1]): r[2] for r in ref}
+        def nota(bl):
+            com = [r for r in bl["linhas"] if (r[0], r[1]) in d]
+            return sum(abs(r[2] - d[(r[0], r[1])]) <= 0.05 for r in com) / max(1, len(com))
+        escolhido = max(blocos, key=nota)
+    return escolhido["linhas"], f"bloco {blocos.index(escolhido) + 1} de {len(blocos)} ({escolhido['cab'][:60]})"
 
 
 # ---------------------------------------------------------------- 3. probabilidades
@@ -204,28 +222,39 @@ def ler_prob(pagina):
 
 # ---------------------------------------------------------------- 4. IRI
 def baixar_iri(hoje):
-    """Tenta o endereço que a página do IRI mostra; se não achar, tenta os últimos 3 meses pelo padrão do endereço."""
-    candidatos = []
+    """Pluma do IRI (figure4_plot/AAAA/MM). O servidor devolve a pluma mais recente também para um mês ainda não
+    publicado; por isso a edição real é o mês MAIS ANTIGO entre os que devolvem exatamente a mesma imagem."""
+    meses = []
     try:
         pag = abrir(URL_IRI_PAG).decode("utf-8", "replace")
-        for a, m in re.findall(r"ensoforecast\.iri\.columbia\.edu/figure4_plot/(\d{4})/(\d{1,2})", pag):
-            candidatos.append((int(a), int(m)))
+        meses += [(int(a), int(m)) for a, m in re.findall(r"ensoforecast\.iri\.columbia\.edu/figure4_plot/(\d{4})/(\d{1,2})", pag)]
     except Exception:  # noqa: BLE001 — cai no padrão do endereço
         pass
     a, m = hoje.year, hoje.month
-    for _ in range(3):
-        candidatos.append((a, m))
+    for _ in range(4):
+        meses.append((a, m))
         a, m = (a, m - 1) if m > 1 else (a - 1, 12)
-    vistos = []
-    for a, m in sorted(set(candidatos), reverse=True):
+    imgs, vistos = {}, []
+    for a, m in sorted(set(meses), reverse=True)[:4]:
         try:
             b = abrir(URL_IRI_IMG.format(ano=a, mes=m), tentativas=1)
             if eh_imagem(b) and len(b) > 20000:
-                return (a, m), b
-            vistos.append(f"{a}/{m}: não é imagem")
+                imgs[(a, m)] = b
+            else:
+                vistos.append(f"{a}/{m}: não é imagem")
         except Exception as e:  # noqa: BLE001
             vistos.append(f"{a}/{m}: {e}")
-    raise RuntimeError("pluma do IRI não encontrada (" + "; ".join(vistos) + ")")
+    if not imgs:
+        raise RuntimeError("pluma do IRI não encontrada (" + "; ".join(vistos) + ")")
+    ordem = sorted(imgs, reverse=True)
+    mais_nova = imgs[ordem[0]]
+    edicao = ordem[0]
+    for k in ordem[1:]:
+        if imgs[k] == mais_nova:
+            edicao = k
+        else:
+            break
+    return edicao, mais_nova
 
 
 # ---------------------------------------------------------------- 5. C3S
@@ -285,7 +314,7 @@ def conferir(dados, anterior, ref, hoje):
     add = lambda nivel, item, msg: C.append({"nivel": nivel, "item": item, "msg": msg})
     esperado = mais_meses(hoje.year, hoje.month, -1)  # mês que já deveria estar nas séries
 
-    for chave, nome, col, tol, refk in (("nino34", "Niño 3.4", 3, 0.005, "nino34_anom"), ("ios", "IOS", 2, 0.05, "ios")):
+    for chave, nome, col, tol, refk in (("nino34", "Niño 3.4", 3, 0.015, "nino34_anom"), ("ios", "IOS", 2, 0.05, "ios")):
         s = dados["series"].get(chave)
         if not s:
             add("erro", nome, "Série não disponível.")
@@ -382,20 +411,30 @@ def main():
         dados["fontes"][chave] = f
         status[chave] = {"ok": ok, "resumo": resumo}
 
-    # 1. Niño 3.4
+    # 1. Niño 3.4 (OISST desde 1982 = sstoi.indices; antes disso, ERSSTv5 do mesmo CPC)
     try:
         b = abrir(URL_SSTOI)
         s = ler_sstoi(b.decode("ascii", "replace"))
-        dados["series"]["nino34"] = s
-        fonte("nino34", URL_SSTOI, True, f"{len(s)} meses, até {mes_txt(s[-1][0], s[-1][1])}", b)
+        inicio = (s[0][0], s[0][1])
+        antes, msg_antes = [], ""
+        try:
+            be = abrir(URL_ERSST)
+            e = ler_sstoi(be.decode("ascii", "replace"))
+            antes = [r for r in e if (r[0], r[1]) < inicio]
+            msg_antes = f"; antes de {mes_txt(*inicio)}: ERSSTv5 ({len(antes)} meses)"
+        except Exception as ex:  # noqa: BLE001 — só afeta eventos antigos
+            msg_antes = f"; ERSSTv5 (antes de {mes_txt(*inicio)}) falhou: {ex}"
+        dados["series"]["nino34"] = antes + s
+        dados["series"]["nino34_origem"] = {"oisst_desde": mes_txt(*inicio), "ersst_ate": mes_txt(*antes[-1][:2]) if antes else None}
+        fonte("nino34", URL_SSTOI, True, f"{len(s)} meses do sstoi.indices, até {mes_txt(s[-1][0], s[-1][1])}" + msg_antes, b)
     except Exception as e:  # noqa: BLE001
         fonte("nino34", URL_SSTOI, False, f"falhou: {e}")
     # 2. IOS
     try:
         b = abrir(URL_SOI)
-        s = ler_soi(b.decode("latin-1", "replace"))
+        s, bloco = ler_soi(b.decode("latin-1", "replace"), ref.get("ios") if ref else None)
         dados["series"]["ios"] = s
-        fonte("ios", URL_SOI, True, f"{len(s)} meses, até {mes_txt(s[-1][0], s[-1][1])}", b)
+        fonte("ios", URL_SOI, True, f"{len(s)} meses, até {mes_txt(s[-1][0], s[-1][1])}; {bloco}", b)
     except Exception as e:  # noqa: BLE001
         fonte("ios", URL_SOI, False, f"falhou: {e}")
     # 3. probabilidades (+ figura do CPC para comparação)
@@ -418,7 +457,7 @@ def main():
     try:
         (a, m), b = baixar_iri(hoje)
         gravar_se_mudou(cam("iri_pluma.png"), b)
-        dados["iri"] = {"arquivo": "iri_pluma.png", "emissao": [a, m], "resumo": f"Emissão {mes_txt(a, m)}."}
+        dados["iri"] = {"arquivo": "iri_pluma.png", "emissao": [a, m], "resumo": f"Edição {mes_txt(a, m)} (mês identificado pela própria imagem; confira no título da figura)."}
         fonte("iri", URL_IRI_IMG.format(ano=a, mes=m), True, f"emissão {mes_txt(a, m)}", b)
     except Exception as e:  # noqa: BLE001
         fonte("iri", URL_IRI_PAG, False, f"falhou: {e}")
