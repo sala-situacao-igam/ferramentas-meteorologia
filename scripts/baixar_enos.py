@@ -3,7 +3,7 @@
 
 O que baixa (só estes endereços; redirecionamento para outro site é recusado)
   1. Niño 3.4 (TSM e anomalia mensal) ... CPC/NOAA  https://www.cpc.ncep.noaa.gov/data/indices/sstoi.indices  (desde 1982)
-     antes de 1982 (só para eventos antigos) .. CPC/NOAA  https://www.cpc.ncep.noaa.gov/data/indices/ersst5.nino.mth.91-20.ascii
+     antes de 1982 (só eventos antigos): os valores da planilha da equipe (referencia_planilha.json), que não mudam mais
   2. IOS (SOI padronizado) .............. CPC/NOAA  https://www.cpc.ncep.noaa.gov/data/indices/soi
      (é a mesma série que a NCEI mostra em ncei.noaa.gov/access/monitoring/enso/soi — a página cita este arquivo).
      O arquivo tem mais de um bloco (anomalia e padronizado): usa o bloco que bate com a planilha de referência.
@@ -49,7 +49,6 @@ HOSTS = {"www.cpc.ncep.noaa.gov", "cpc.ncep.noaa.gov", "ensoforecast.iri.columbi
 
 URL_SSTOI = "https://www.cpc.ncep.noaa.gov/data/indices/sstoi.indices"
 URL_SOI = "https://www.cpc.ncep.noaa.gov/data/indices/soi"
-URL_ERSST = "https://www.cpc.ncep.noaa.gov/data/indices/ersst5.nino.mth.91-20.ascii"
 URL_PROB = "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/strengths/"
 URL_PROB_IMG = "https://www.cpc.ncep.noaa.gov/archives/enso/roni/images/{ano}/enso-strengths-probs-current.png"
 URL_IRI_PAG = "https://iri.columbia.edu/our-expertise/climate/forecasts/enso/current/"
@@ -158,7 +157,10 @@ def ler_soi(texto, ref=None):
     if not blocos:
         raise ValueError("nenhum bloco de dados reconhecido no arquivo soi")
     escolhido = blocos[-1]
-    if ref:
+    padr = [b for b in blocos if "STANDARDIZED" in b["cab"].upper()]
+    if padr:
+        escolhido = padr[0]   # é o bloco que a NCEI publica
+    elif ref:
         d = {(r[0], r[1]): r[2] for r in ref}
         def nota(bl):
             com = [r for r in bl["linhas"] if (r[0], r[1]) in d]
@@ -326,13 +328,14 @@ def conferir(dados, anterior, ref, hoje):
             add("aviso", nome, f"Último mês é {mes_txt(*ult)}; o esperado já seria {mes_txt(*esperado)} (a fonte pode ainda não ter atualizado).")
         # contra a planilha de referência (só meses antigos, que não deveriam mudar)
         if ref and ref.get(refk):
-            rr = [[r[0], r[1], r[2]] for r in ref[refk]]
+            desde = tuple(int(x) for x in (ref.get("comparar_desde", {}).get(refk) or "1900-01").split("-"))
+            rr = [[r[0], r[1], r[2]] for r in ref[refk] if (r[0], r[1]) >= desde]
             nova = [[r[0], r[1], r[col]] for r in s]
             n, difs = comparar(nome, nova, rr, 2, tol)
             if not n:
                 add("erro", nome, "Nenhum mês em comum com a planilha de referência — formato da fonte mudou?")
             elif not difs:
-                add("ok", nome, f"Confere com a planilha de referência nos {n} meses em comum.")
+                add("ok", nome, f"Confere com a planilha de referência nos {n} meses em comum (desde {mes_txt(*desde)}).")
             elif len(difs) <= 6:
                 add("aviso", nome, f"{len(difs)} de {n} meses diferem da planilha de referência (revisão da fonte?): " + "; ".join(difs))
             else:
@@ -411,21 +414,15 @@ def main():
         dados["fontes"][chave] = f
         status[chave] = {"ok": ok, "resumo": resumo}
 
-    # 1. Niño 3.4 (OISST desde 1982 = sstoi.indices; antes disso, ERSSTv5 do mesmo CPC)
+    # 1. Niño 3.4 (sstoi.indices do CPC desde 1982; antes disso, os valores da planilha da equipe)
     try:
         b = abrir(URL_SSTOI)
         s = ler_sstoi(b.decode("ascii", "replace"))
         inicio = (s[0][0], s[0][1])
-        antes, msg_antes = [], ""
-        try:
-            be = abrir(URL_ERSST)
-            e = ler_sstoi(be.decode("ascii", "replace"))
-            antes = [r for r in e if (r[0], r[1]) < inicio]
-            msg_antes = f"; antes de {mes_txt(*inicio)}: ERSSTv5 ({len(antes)} meses)"
-        except Exception as ex:  # noqa: BLE001 — só afeta eventos antigos
-            msg_antes = f"; ERSSTv5 (antes de {mes_txt(*inicio)}) falhou: {ex}"
+        antes = [[a, m, None, v] for a, m, v in (ref or {}).get("nino34_anom", []) if (a, m) < inicio]
+        msg_antes = f"; antes de {mes_txt(*inicio)}: planilha da equipe ({len(antes)} meses)" if antes else ""
         dados["series"]["nino34"] = antes + s
-        dados["series"]["nino34_origem"] = {"oisst_desde": mes_txt(*inicio), "ersst_ate": mes_txt(*antes[-1][:2]) if antes else None}
+        dados["series"]["nino34_origem"] = {"sstoi_desde": mes_txt(*inicio), "planilha_ate": mes_txt(*antes[-1][:2]) if antes else None}
         fonte("nino34", URL_SSTOI, True, f"{len(s)} meses do sstoi.indices, até {mes_txt(s[-1][0], s[-1][1])}" + msg_antes, b)
     except Exception as e:  # noqa: BLE001
         fonte("nino34", URL_SSTOI, False, f"falhou: {e}")
