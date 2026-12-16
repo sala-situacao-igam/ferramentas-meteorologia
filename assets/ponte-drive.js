@@ -286,7 +286,11 @@
       { id: 'clPng6', nome: 'Figura 6 · Probabilidades do ENOS (CPC)', tipo: 'PNG', desc: 'Boletim mensal', vista: '#abaClima', precisa: 'Espere os dados do boletim carregarem' },
       { id: 'clPng7', nome: 'Figura 7 · Pluma do IRI', tipo: 'PNG', desc: 'Imagem original do IRI', vista: '#abaClima', precisa: 'A pluma do IRI ainda não foi baixada' },
       { id: 'clZipC3s', nome: 'Figuras 8 e 9 · Tendência C3S (6 imagens)', tipo: 'PNG', desc: 'T2m e precipitação, 3 meses', vista: '#abaClima', precisa: 'Os mapas do C3S ainda não foram baixados' },
-      { id: 'clCsv', nome: 'Tabela-resumo do ENOS', tipo: 'CSV', vista: '#abaClima', precisa: 'Espere os dados do boletim carregarem' }
+      { id: 'clCsv', nome: 'Tabela-resumo do ENOS', tipo: 'CSV', vista: '#abaClima', precisa: 'Espere os dados do boletim carregarem' },
+      { id: 'rkPng_raj', nome: 'Gráfico 1 · 20 maiores rajadas', tipo: 'PNG', desc: 'Barras e mapa de MG', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' },
+      { id: 'rkCsv_raj', nome: 'Tabela das 20 maiores rajadas', tipo: 'CSV', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' },
+      { id: 'rkPng_ur', nome: 'Gráfico 2 · 20 menores umidades', tipo: 'PNG', desc: 'Barras e mapa de MG', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' },
+      { id: 'rkCsv_ur', nome: 'Tabela das 20 menores umidades', tipo: 'CSV', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' }
     ],
     'reservatorios': [
       { id: 'resPng', nome: 'Reservatórios', tipo: 'PNG', desc: 'Mapa Week 1', onde: 'Reservatórios · Week 1', aba: '.tab[data-tab=reserv]', precisa: 'Clique em “Gerar mapa” na aba Reservatórios' },

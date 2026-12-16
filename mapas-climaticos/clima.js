@@ -496,7 +496,13 @@
     });
   }
 
-  function iniciar() { carregarCfg(); if (!montar()) return; ligar(); }
+  function iniciar() {
+    carregarCfg(); if (!montar()) return; ligar();
+    // rajadas e umidade (INMET) e a aba do boletim em PDF: arquivos próprios
+    ['mapas-climaticos/clima-inmet.js', 'mapas-climaticos/boletim.js'].forEach(function (src) {
+      var s = document.createElement('script'); s.src = BASE + src + '?v=' + encodeURIComponent(window.VERSAO_APP || ''); s.setAttribute('data-src', src); document.body.appendChild(s);
+    });
+  }
   window.MapasClimaticosClima = { _S: S, abrir: abrir, rotEst: rotEst };   // para conferência no console
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
