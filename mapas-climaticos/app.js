@@ -1,6 +1,7 @@
 /*
  * Mapas Climáticos v0.3 (13/11/2026, Patrick/Claude) — SIMGE/IGAM
  * v0.2: Climatologia de Precipitação; krigagem como método SEPARADO (em avaliação); isolinhas sutis opcionais.
+ * v0.4 (16/12/2026): carrega a aba 3 "Dados climáticos" (mapas-climaticos/clima.js) — boletim mensal.
  * v0.3: terceiro método SEPARADO, "Método recomendado (em avaliação)": um método por produto (N.RECOMENDADO) — IDW local
  *       (chuva e anomalia de chuva), krigagem (climatologia), regressão com altitude e latitude + krigagem dos resíduos
  *       (temperaturas; altitude do MDE Copernicus GLO-90 em mapas-climaticos/mde/, conferida por SHA-256). O IDW do QGIS continua
@@ -699,6 +700,7 @@
     var m = qual === 'mapas';
     $('abaConf').hidden = m; $('abaMapas').hidden = !m;
     $('abaConfBtn').setAttribute('aria-selected', String(!m)); $('abaMapasBtn').setAttribute('aria-selected', String(m));
+    if ($('abaClima')) { $('abaClima').hidden = true; $('abaClimaBtn').setAttribute('aria-selected', 'false'); }   // aba 3 (clima.js)
     if (m) mapas(); else { $('previewBtn').disabled = true; }
   }
   function iniciar() {
@@ -745,4 +747,11 @@
   }
   window.MapasClimaticos = { _S: S, calcular: calcular, escala: escala, opMapa: function (p, m) { return opMapa(p || S.prod, m); }, prontoProduto: prontoProduto, calcularRec: calcularRec, nomeArquivo: nomeArquivo };   // para conferência no console
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+  /* aba 3 "Dados climáticos" (boletim mensal: ENOS, IRI, C3S) — arquivo separado, carregado daqui para não mexer no HTML do Apps Script */
+  (function () {
+    if (document.getElementById('mcClimaJs')) return;
+    var s = document.createElement('script'); s.id = 'mcClimaJs';
+    s.src = (window.BASE_DADOS || '../') + 'mapas-climaticos/clima.js?v=' + encodeURIComponent(window.VERSAO_APP || '');
+    document.body.appendChild(s);
+  })();
 })();
