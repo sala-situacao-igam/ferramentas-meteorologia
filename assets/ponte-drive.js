@@ -290,7 +290,8 @@
       { id: 'rkPng_raj', nome: 'Gráfico 1 · 20 maiores rajadas', tipo: 'PNG', desc: 'Barras e mapa de MG', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' },
       { id: 'rkCsv_raj', nome: 'Tabela das 20 maiores rajadas', tipo: 'CSV', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' },
       { id: 'rkPng_ur', nome: 'Gráfico 2 · 20 menores umidades', tipo: 'PNG', desc: 'Barras e mapa de MG', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' },
-      { id: 'rkCsv_ur', nome: 'Tabela das 20 menores umidades', tipo: 'CSV', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' }
+      { id: 'rkCsv_ur', nome: 'Tabela das 20 menores umidades', tipo: 'CSV', vista: '#abaClima', precisa: 'Busque os dados do INMET do mês' },
+      { id: 'bolPdf', nome: 'Boletim Meteorológico Mensal', tipo: 'PDF', desc: '13 páginas, igual à prévia', vista: '#abaBol', precisa: 'Escolha o mês e puxe os dados' }
     ],
     'reservatorios': [
       { id: 'resPng', nome: 'Reservatórios', tipo: 'PNG', desc: 'Mapa Week 1', onde: 'Reservatórios · Week 1', aba: '.tab[data-tab=reserv]', precisa: 'Clique em “Gerar mapa” na aba Reservatórios' },
