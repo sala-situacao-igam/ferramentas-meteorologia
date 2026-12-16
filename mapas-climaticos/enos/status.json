@@ -5,15 +5,15 @@
  },
  "ios": {
   "ok": true,
-  "resumo": "911 meses, até 2026-11"
+  "resumo": "911 meses, até 2026-11; bloco 1 de 2 ((STAND TAHITI - STAND DARWIN) SEA LEVEL PRESS)"
  },
  "iri": {
   "ok": true,
-  "resumo": "emissão 2026-12"
+  "resumo": "emissão 2026-11"
  },
  "nino34": {
-  "ok": false,
-  "resumo": "falhou: série do Niño 3.4 curta demais"
+  "ok": true,
+  "resumo": "539 meses do sstoi.indices, até 2026-11; antes de 1982-01: ERSSTv5 (384 meses)"
  },
  "prob": {
   "ok": true,
