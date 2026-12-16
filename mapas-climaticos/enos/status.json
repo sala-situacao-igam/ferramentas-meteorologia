@@ -1,0 +1,22 @@
+{
+ "c3s": {
+  "ok": true,
+  "resumo": "rodada 2026-12"
+ },
+ "ios": {
+  "ok": true,
+  "resumo": "911 meses, até 2026-11"
+ },
+ "iri": {
+  "ok": true,
+  "resumo": "emissão 2026-12"
+ },
+ "nino34": {
+  "ok": false,
+  "resumo": "falhou: série do Niño 3.4 curta demais"
+ },
+ "prob": {
+  "ok": true,
+  "resumo": "emissão 2026-12, 9 trimestres"
+ }
+}
