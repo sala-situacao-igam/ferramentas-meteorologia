@@ -1,6 +1,7 @@
 /*
  * Mapas Climáticos v0.3 (13/11/2026, Patrick/Claude) — SIMGE/IGAM
  * v0.2: Climatologia de Precipitação; krigagem como método SEPARADO (em avaliação); isolinhas sutis opcionais.
+ * v0.5 (17/12/2026): botão "Buscar no Drive" na aba 1 (TXT de dados/editado/AAAA/AAAAMM).
  * v0.4 (16/12/2026): carrega a aba 3 "Dados climáticos" (mapas-climaticos/clima.js) — boletim mensal.
  * v0.3: terceiro método SEPARADO, "Método recomendado (em avaliação)": um método por produto (N.RECOMENDADO) — IDW local
  *       (chuva e anomalia de chuva), krigagem (climatologia), regressão com altitude e latitude + krigagem dos resíduos
@@ -64,6 +65,30 @@
       if (trocados.length) S.erros.push('Substituído: ' + trocados.join(', ') + '.');
       novaConferencia();
     });
+  }
+  /* Buscar os 4 TXT do mês no Drive (função boletimTxtMes do Apps Script: dados/editado/AAAA/AAAAMM) — 17/12/2026 */
+  function botaoDrive(drop) {
+    if ($('mcDrive')) return;
+    var sec = drop.closest('section'), lede = sec && sec.querySelector('header .lede');
+    if (lede) lede.textContent = 'Os TXT exportados da planilha (PREC, TEMP_MAX, TEMP_MIN e TEMP_MED): busque no Drive (pasta dados/editado/AAAA/AAAAMM) ou arraste os arquivos.';
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'mcDrive'; b.className = 'btn primary'; b.textContent = 'Buscar no Drive';
+    b.style.margin = '0 0 8px';
+    drop.parentNode.insertBefore(b, drop);
+    b.addEventListener('click', buscarDrive);
+  }
+  function buscarDrive() {
+    var m = +$('mcMes').value, a = +$('mcAno').value;
+    if (!m || !a) { var h = new Date(), ant = new Date(h.getFullYear(), h.getMonth() - 1, 1); m = ant.getMonth() + 1; a = ant.getFullYear(); $('mcMes').value = String(m); $('mcAno').value = String(a); }
+    var mes = a + (m < 10 ? '0' : '') + m;
+    if (!(window.google && google.script && google.script.run)) { status('aviso', 'A busca no Drive só funciona dentro do app. Aqui, arraste os arquivos.'); return; }
+    status('', 'Buscando os TXT de ' + esc(N.MESES_BR[m - 1] + '/' + a) + ' no Drive…'); $('mcDrive').disabled = true;
+    google.script.run.withSuccessHandler(function (r) {
+      $('mcDrive').disabled = false;
+      if (!r || !r.ok) { status('erro', esc((r && r.msg) || 'Não achei os arquivos no Drive.')); return; }
+      var fs = r.arquivos.map(function (x) { var bin = atob(x.base64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], x.nome, { type: 'text/plain' }); });
+      lerArquivos(fs);
+      if (r.faltam && r.faltam.length) setTimeout(function () { S.erros.push('Não estão na pasta ' + r.onde + ': ' + r.faltam.join(', ') + '.'); resumoStatus(); }, 400);
+    }).withFailureHandler(function (e) { $('mcDrive').disabled = false; status('erro', 'Erro ao buscar no Drive: ' + esc(e && e.message || e) + '. Se a função boletimTxtMes ainda não existe, atualize o Boletim.gs no Apps Script.'); }).boletimTxtMes(mes);
   }
   function carregarExemplo() {
     var nomes = ['PREC_SET_2026.txt', 'TEMP_MAX_SET_2026.txt', 'TEMP_MIN_SET_2026.txt', 'TEMP_MED_SET_2026.txt'];
@@ -718,6 +743,7 @@
     drop.addEventListener('drop', function (e) { lerArquivos(e.dataTransfer && e.dataTransfer.files); });
     $('mcSlots').addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (b) remover(b.getAttribute('data-rm')); });
     $('mcExemplo').addEventListener('click', carregarExemplo);
+    botaoDrive(drop);
     ['mcMes', 'mcAno'].forEach(function (id) { $(id).addEventListener('change', conferir); });
     $('mcConferente').addEventListener('input', function () { guardar(); resumoStatus(); atualizarBotoes(); if (!$('abaMapas').hidden) mapas(); });
     $('mcArqTab').addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (b) { S.tipoTab = b.dataset.t; S.sel = null; abasArquivo(); resumoArquivo(); mapaEstacoes(); tabela(); } });
