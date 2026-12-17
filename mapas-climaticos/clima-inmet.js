@@ -77,6 +77,7 @@
     var ref = refDoCampo(); if (!ref) return status('erro', 'Escolha o mês.');
     if (!(window.google && google.script && google.script.run)) return status('aviso', 'A busca no Drive só funciona dentro do app (Apps Script). Aqui, arraste o zip.');
     var mes = ref.a + dd(ref.m);
+    if (typeof google.script.run.boletimInmetZip !== 'function') return status('erro', 'A versão publicada do app ainda não tem a função ' + 'boletimInmetZip' + '. No Apps Script: Implantar › Gerenciar implantações › lápis na implantação usada pelo site › Versão: Nova versão › Implantar. Depois recarregue com Ctrl+Shift+R.');
     status('', 'Buscando <b>' + esc(mes) + '_automatica_inmet.zip</b> no Drive…'); $('rkDrive').disabled = true;
     google.script.run.withSuccessHandler(function (r) {
       $('rkDrive').disabled = false;

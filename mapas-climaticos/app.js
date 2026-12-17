@@ -81,14 +81,25 @@
     if (!m || !a) { var h = new Date(), ant = new Date(h.getFullYear(), h.getMonth() - 1, 1); m = ant.getMonth() + 1; a = ant.getFullYear(); $('mcMes').value = String(m); $('mcAno').value = String(a); }
     var mes = a + (m < 10 ? '0' : '') + m;
     if (!(window.google && google.script && google.script.run)) { status('aviso', 'A busca no Drive só funciona dentro do app. Aqui, arraste os arquivos.'); return; }
-    status('', 'Buscando os TXT de ' + esc(N.MESES_BR[m - 1] + '/' + a) + ' no Drive…'); $('mcDrive').disabled = true;
+    if (typeof google.script.run.boletimTxtMes !== 'function') { status('erro', 'A versão publicada do app ainda não tem a função ' + 'boletimTxtMes' + '. No Apps Script: Implantar › Gerenciar implantações › lápis na implantação usada pelo site › Versão: Nova versão › Implantar. Depois recarregue com Ctrl+Shift+R.'); return; }
+    status('', 'Buscando os TXT de ' + esc(N.MESES_BR[m - 1] + '/' + a) + ' no Drive (pasta editado/' + a + '/' + mes + ')…'); $('mcDrive').disabled = true;
+    var t0 = Date.now(), respondeu = false;
+    var relogio = setInterval(function () {
+      if (respondeu) return clearInterval(relogio);
+      var sgs = Math.round((Date.now() - t0) / 1000);
+      if (sgs >= 90) { clearInterval(relogio); $('mcDrive').disabled = false; status('erro', 'O Drive não respondeu em 90 s. Veja no editor do Apps Script › Execuções a execução de boletimTxtMes (status e erro). Enquanto isso, arraste os TXT aqui.'); }
+      else status('', 'Buscando os TXT de ' + esc(N.MESES_BR[m - 1] + '/' + a) + ' no Drive (pasta editado/' + a + '/' + mes + ')… ' + sgs + ' s');
+    }, 1000);
     google.script.run.withSuccessHandler(function (r) {
-      $('mcDrive').disabled = false;
-      if (!r || !r.ok) { status('erro', esc((r && r.msg) || 'Não achei os arquivos no Drive.')); return; }
-      var fs = r.arquivos.map(function (x) { var bin = atob(x.base64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], x.nome, { type: 'text/plain' }); });
-      lerArquivos(fs);
+      respondeu = true; clearInterval(relogio); $('mcDrive').disabled = false;
+      try {
+        if (!r || !r.ok) { status('erro', esc((r && r.msg) || 'O Apps Script respondeu sem dados (resposta vazia).')); return; }
+        var fs = r.arquivos.map(function (x) { var bin = atob(x.base64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], x.nome, { type: 'text/plain' }); });
+        status('', 'Recebi ' + fs.length + ' arquivo(s) em ' + Math.round((Date.now() - t0) / 1000) + ' s; lendo…');
+        lerArquivos(fs);
+      } catch (er) { status('erro', 'A resposta do Drive chegou, mas não consegui ler: ' + esc(er.message || er)); return; }
       if (r.faltam && r.faltam.length) setTimeout(function () { S.erros.push('Não estão na pasta ' + r.onde + ': ' + r.faltam.join(', ') + '.'); resumoStatus(); }, 400);
-    }).withFailureHandler(function (e) { $('mcDrive').disabled = false; status('erro', 'Erro ao buscar no Drive: ' + esc(e && e.message || e) + '. Se a função boletimTxtMes ainda não existe, atualize o Boletim.gs no Apps Script.'); }).boletimTxtMes(mes);
+    }).withFailureHandler(function (e) { respondeu = true; clearInterval(relogio); $('mcDrive').disabled = false; status('erro', 'Erro ao buscar no Drive: ' + esc(e && e.message || e) + '. Se a função boletimTxtMes ainda não existe, atualize o Boletim.gs no Apps Script.'); }).boletimTxtMes(mes);
   }
   function carregarExemplo() {
     var nomes = ['PREC_SET_2026.txt', 'TEMP_MAX_SET_2026.txt', 'TEMP_MIN_SET_2026.txt', 'TEMP_MED_SET_2026.txt'];
