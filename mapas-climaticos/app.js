@@ -81,6 +81,7 @@
     if (!m || !a) { var h = new Date(), ant = new Date(h.getFullYear(), h.getMonth() - 1, 1); m = ant.getMonth() + 1; a = ant.getFullYear(); $('mcMes').value = String(m); $('mcAno').value = String(a); }
     var mes = a + (m < 10 ? '0' : '') + m;
     if (!(window.google && google.script && google.script.run)) { status('aviso', 'A busca no Drive só funciona dentro do app. Aqui, arraste os arquivos.'); return; }
+    if (typeof google.script.run.boletimTxtMes !== 'function') { status('erro', 'A versão publicada do app ainda não tem a função ' + 'boletimTxtMes' + '. No Apps Script: Implantar › Gerenciar implantações › lápis na implantação usada pelo site › Versão: Nova versão › Implantar. Depois recarregue com Ctrl+Shift+R.'); return; }
     status('', 'Buscando os TXT de ' + esc(N.MESES_BR[m - 1] + '/' + a) + ' no Drive (pasta editado/' + a + '/' + mes + ')…'); $('mcDrive').disabled = true;
     var t0 = Date.now(), respondeu = false;
     var relogio = setInterval(function () {

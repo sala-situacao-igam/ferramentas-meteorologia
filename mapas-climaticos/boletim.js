@@ -296,6 +296,7 @@
   function buscarAlertas() {
     if (!S.ref) return;
     if (!(window.google && google.script && google.script.run)) { avisar('A busca dos alertas só funciona dentro do app (Apps Script). Aqui, envie a imagem do mapa na página 6.', 'aviso'); return; }
+    if (typeof google.script.run.boletimAlertasMes !== 'function') { avisar('A versão publicada do app ainda não tem a função ' + 'boletimAlertasMes' + '. No Apps Script: Implantar › Gerenciar implantações › lápis na implantação usada pelo site › Versão: Nova versão › Implantar. Depois recarregue com Ctrl+Shift+R.', 'erro'); return; }
     avisar('Buscando os alertas de ' + mesAno(true) + '…');
     google.script.run.withSuccessHandler(function (r) {
       S.alertas = r; if (!r || !r.ok) return avisar('Não consegui ler os alertas.', 'erro');
