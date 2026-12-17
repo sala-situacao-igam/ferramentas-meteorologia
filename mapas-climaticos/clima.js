@@ -151,11 +151,15 @@
       return r.json();
     }).then(function (d) { S.d = d; preencherCfg(); desenharTudo(); })
       .catch(function (e) { S.erro = e; $('clStatus').className = 'stbox erro'; $('clStatus').textContent = 'Não consegui ler os dados do boletim (' + e.message + '). Recarregue a página; se continuar, veja a aba Actions do GitHub ("Dados do Boletim Mensal").'; });
-    ['simge', 'igam'].forEach(function (k) {
-      var im = new Image(); im.crossOrigin = 'anonymous';
-      im.onload = function () { S.logos[k] = im; if (S.d) desenharFiguras(); };
-      im.src = BASE + 'assets/logo_' + k + '.png';
-    });
+    logosProntos().then(function () { if (S.d) desenharFiguras(); });
+  }
+  var _logos = null;
+  function logosProntos() {
+    if (_logos) return _logos;
+    _logos = Promise.all(['simge', 'igam'].map(function (k) {
+      return new Promise(function (ok) { var im = new Image(); im.crossOrigin = 'anonymous'; im.onload = function () { S.logos[k] = im; ok(); }; im.onerror = function () { ok(); }; im.src = BASE + 'assets/logo_' + k + '.png'; });
+    }));
+    return _logos;
   }
   function serie(chave, col) { return ((S.d && S.d.series && S.d.series[chave]) || []).map(function (r) { return { a: r[0], m: r[1], v: r[col] }; }); }
   function mesNum(a, m) { return a * 12 + m - 1; }
@@ -496,7 +500,24 @@
     });
   }
 
-  function iniciar() { carregarCfg(); if (!montar()) return; ligar(); }
-  window.MapasClimaticosClima = { _S: S, abrir: abrir, rotEst: rotEst };   // para conferência no console
+  function iniciar() {
+    carregarCfg(); if (!montar()) return; ligar();
+    // rajadas e umidade (INMET) e a aba do boletim em PDF: arquivos próprios
+    ['mapas-climaticos/clima-inmet.js', 'mapas-climaticos/boletim.js'].forEach(function (src) {
+      var s = document.createElement('script'); s.src = BASE + src + '?v=' + encodeURIComponent(window.VERSAO_APP || ''); s.setAttribute('data-src', src); document.body.appendChild(s);
+    });
+  }
+  /** Usado pela aba 4: põe as figuras do ENOS no mês do boletim ('AAAA-MM'). Só muda se esse mês existir nas séries. */
+  function definirRef(v) {
+    if (!S.d) return Promise.resolve(false);
+    var ok = serie('nino34', 3).some(function (r) { return txtMes(r.a, r.m) === v; });
+    if (!ok || S.cfg.ref === v) return Promise.resolve(ok);
+    S.cfg.ref = v; guardarCfg(); if ($('clRef')) $('clRef').value = v; desenharTudo(true); return Promise.resolve(true);
+  }
+  function garantirDados() {
+    var dados = S.d ? Promise.resolve(S.d) : fetch(DIR + 'enos.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) { S.d = d; preencherCfg(); return d; });
+    return Promise.all([dados, logosProntos()]).then(function () { desenharTudo(); return S.d; });
+  }
+  window.MapasClimaticosClima = { _S: S, abrir: abrir, rotEst: rotEst, definirRef: definirRef, garantirDados: garantirDados };   // para conferência no console
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
