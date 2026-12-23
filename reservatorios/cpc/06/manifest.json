@@ -76,8 +76,9 @@
       "atualizado_no_cpc": "2026-12-22T12:48:39+00:00",
       "baixado_em": "2026-12-22T14:21:42+00:00",
       "bytes": 24262,
-      "sha256": "12659e22bb18858a4be12dc2a34d98f3c9d92c94feeb7b240493957cc920ae7b"
+      "sha256": "12659e22bb18858a4be12dc2a34d98f3c9d92c94feeb7b240493957cc920ae7b",
+      "erro": "<urlopen error [Errno 111] Connection refused>"
     }
   },
-  "atualizado_em": "2026-12-22T14:21:42+00:00"
+  "atualizado_em": "2026-12-23T04:21:39+00:00"
 }
