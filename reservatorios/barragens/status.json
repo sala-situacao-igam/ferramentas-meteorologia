@@ -1,7 +1,7 @@
 {
- "verificado_em": "2026-12-26T10:56Z",
- "ok": true,
- "erro": null,
+ "verificado_em": "2026-12-26T16:31Z",
+ "ok": false,
+ "erro": "nenhum arquivo de dados encontrado nos índices da ANM",
  "anm_json_mudou": false,
- "dados_de": "2026-12-26T10:56Z"
+ "dados_de": "2026-12-24T10:56Z"
 }
