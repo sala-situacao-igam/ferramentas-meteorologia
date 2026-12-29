@@ -72,6 +72,14 @@
     '#smJanela .mat .salvar svg+svg{margin-left:-2px}',
     '#smJanela .res,#smAviso.ok,#smAviso.parcial,#smAviso.erro,#smAviso.and{font:500 14px/1.4 "Barlow",Arial,sans-serif}',
     '#smJanela .res{margin-top:10px;border-radius:9px;padding:9px 12px;border:1px solid}',
+    '#smJanela .destino{display:block;margin-top:5px;padding:4px 8px;border-radius:7px;background:#eef8f1;border:1px solid #bfe3cb;font:500 12.5px/1.4 "Barlow",Arial,sans-serif;color:#0b5f2a}',
+    '#smJanela .destino svg{vertical-align:-3px;margin-right:4px;color:#0b5f2a}#smJanela .destino a{color:#0b5f2a;font-weight:700;text-decoration:underline}',
+    '#smJanela .espera{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:12px 14px;border-radius:10px;background:#fff4d6;border:2px solid #e0a100;color:#5b3d00;font:500 14.5px/1.4 "Barlow",Arial,sans-serif}',
+    '#smJanela .espera[hidden]{display:none}#smJanela .espera.pisca{animation:smPisca .5s ease 2}',
+    '@keyframes smPisca{50%{background:#ffd76a;transform:scale(1.015)}}',
+    '.gira{display:inline-block;flex:none;width:14px;height:14px;margin:2px 6px -2px 0;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:smGira .8s linear infinite}',
+    '@keyframes smGira{to{transform:rotate(360deg)}}',
+    '#smJanela .fechar:disabled{opacity:.7;cursor:wait}',
     '.res.ok,#smJanela .resumo.ok,#smAviso.ok{background:#e7f6ec!important;border-color:#2e8b57!important;color:#14532d!important}',
     '.res.parcial,#smJanela .resumo.parcial,#smAviso.parcial{background:#fff3e0!important;border-color:#e07b00!important;color:#7a3e00!important}',
     '.res.erro,#smJanela .resumo.erro,#smAviso.erro{background:#fdecec!important;border-color:#c62828!important;color:#7f1d1d!important}',
@@ -82,6 +90,16 @@
     '#smJanela .res ul.fora li{margin:2px 0}',
     '#smJanela .resumo{font-size:14px;color:#3d5a8a;flex:1;min-width:220px;border:1px solid transparent;border-radius:9px;padding:7px 10px}',
     '#smAviso{border:1px solid transparent}',
+    '#smAviso .porque,#smJanela .porque{margin:6px 0 4px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.65);font-weight:500;line-height:1.4}',
+    '#smAviso code,#smDiag code,#smJanela code{font:600 12.5px Consolas,monospace;background:#eef3f9;border-radius:4px;padding:0 3px}',
+    '.subst{display:block;margin-top:4px;font-size:13.5px;opacity:.9}',
+    '#smDiag{position:relative;z-index:9990;margin:0;padding:9px 44px 9px 14px;font:500 14.5px/1.45 "Barlow",Arial,"Liberation Sans",sans-serif;color:#5c1a00;background:#fff1e6;border-bottom:2px solid #e8590c}',
+    '#smDiag.vermelho{color:#5c0011;background:#ffe9ec;border-bottom-color:#c92a2a}',
+    '#smDiag b.t{font-weight:700}',
+    '#smDiag .acoes{display:inline-flex;gap:8px;margin-left:8px;flex-wrap:wrap}',
+    '#smDiag button.mini{border:1px solid currentColor;background:#fff;color:inherit;border-radius:7px;padding:2px 10px;font:700 13px "Barlow",Arial,sans-serif;cursor:pointer}',
+    '#smDiag .x{position:absolute;right:10px;top:7px;border:0;background:none;color:inherit;font-size:20px;line-height:1;cursor:pointer}',
+    '#smDiag .mais{margin-top:6px}',
     '#smAviso .x{float:right;margin-left:10px;border:0;background:none;color:inherit;font-size:18px;line-height:1;cursor:pointer}',
     '#smJanela .vazio{margin:0;color:#5f7393;font-size:14px}',
     '#smJanela .sec h3 .aqui{text-transform:none;letter-spacing:0;font-weight:600;color:#7d8fab}',
@@ -175,13 +193,28 @@
       r.readAsDataURL(blob);
     });
   }
-  function salvarArquivoNoDrive(nome, blob) {
+  // 03/12/2026: toda chamada ao Apps Script tem tempo-limite. Sem ele, quando o navegador bloqueia o login do Google
+  // (cookies de terceiros, prevenção de rastreamento, várias contas), a mensagem ficava em "Salvando…" para sempre.
+  // Se a resposta chegar depois do tempo-limite, avisaTarde() é chamada com o resultado (o arquivo pode ter sido salvo).
+  function chamarServidor(fn, args, ms, avisaTarde) {
+    return new Promise(function (ok, erro) {
+      var acabou = false, t = setTimeout(function () {
+        acabou = true; erro({ tempo: true, message: 'o Drive não respondeu em ' + Math.round(ms / 1000) + ' s' });
+      }, ms);
+      try {
+        var r = google.script.run.withSuccessHandler(function (v) { if (acabou) { if (avisaTarde) avisaTarde(null, v); return; } acabou = true; clearTimeout(t); ok(v); })
+          .withFailureHandler(function (e) { if (acabou) { if (avisaTarde) avisaTarde(e); return; } acabou = true; clearTimeout(t); erro(e); });
+        if (typeof r[fn] !== 'function') { acabou = true; clearTimeout(t); return erro({ semFuncao: true, message: 'função ' + fn + ' não existe no Apps Script' }); }
+        r[fn].apply(r, args);
+      } catch (e) { acabou = true; clearTimeout(t); erro(e); }
+    });
+  }
+  function salvarArquivoNoDrive(nome, blob, avisaTarde) {
     return paraBase64(blob).then(function (b64) {
-      return new Promise(function (ok, erro) {
-        google.script.run.withSuccessHandler(function (r) { ok({ url: r && r.url, nome: (r && r.nome) || nome }); })
-          .withFailureHandler(function (e) { erro(e); })
-          .salvarArquivo(FERRAMENTA(), nome, blob.type || 'application/octet-stream', b64);
-      });
+      // 2 min + 1 min por 5 MB de arquivo (PDF do boletim, relatório)
+      var ms = 120000 + Math.ceil(b64.length / 6.7e6) * 60000;
+      return chamarServidor('salvarArquivo', [FERRAMENTA(), nome, blob.type || 'application/octet-stream', b64], ms, avisaTarde)
+        .then(function (r) { return { url: r && r.url, nome: (r && r.nome) || nome, substituidos: (r && r.substituidos) || [] }; });
     });
   }
 
@@ -192,14 +225,14 @@
     'tempo-severo': ['1YA3NL4mRDx_CyzE6w8vB3PPfe5bbIc2Y', 'Tempo severo'],
     'chuva': ['1SXuqt0iTd50PN93Sa8WvwWAB2ZZDAmET', 'Chuva e tendência'],
     'previsao': ['1-iy3WTP0sDHzfxVGBUW7bhr6zKq6sZsF', 'Mapa de ícones (PNG)'],
-    'previsao-boletim': ['1klZYBB8J24mzEBvkTpi0qpS4Io3GQPxV', 'Boletim diário'],
+    'previsao-boletim': ['1klZYBB8J24mzEBvkTpi0qpS4Io3GQPxV', 'Boletim diário', 'Entregas › 4.1 Boletim diario (pdf)'],
     'previsao-cidades': ['19YtqMK1eNVfcpwH7Zq4-mX8tfO7lr47H', 'Previsão cidades'],
     'reservatorios': ['1YZ_J-QTzj7S8G_qnRtg2Zs-b31J2itmq', 'Reservatórios'],
     'curto-prazo': ['1SXuqt0iTd50PN93Sa8WvwWAB2ZZDAmET', 'Chuva e tendência'],
-    'umidade-minima': ['1-iy3WTP0sDHzfxVGBUW7bhr6zKq6sZsF', 'Mapa de ícones (PNG)'],
-    // 19/11/2026: Mapas Climáticos. Enquanto não houver pasta própria, salva na da Chuva (igual ao pastaPara_ do Codigo.gs);
-    // ao criar a pasta "Mapas Climáticos", trocar aqui o ID e o nome, e pôr o mesmo ID em CONFIG.PASTAS.mapasClimaticos
-    'mapas-climaticos': ['1SXuqt0iTd50PN93Sa8WvwWAB2ZZDAmET', 'Chuva e tendência']
+    'umidade-minima': ['17xJwN-EQ_GEN7I_toiA9VFjSJrqwkzUC', 'Umidade Mínima'],   // 22/12/2026: pasta própria (CONFIG.PASTAS.umidadeMinima)
+    'altas-temperaturas': ['17xJwN-EQ_GEN7I_toiA9VFjSJrqwkzUC', 'Umidade Mínima'],   // 22/12/2026: até existir pasta própria, a mesma da Umidade Mínima (pastaPara_)
+    'mapas-climaticos': ['1OICpHFEYm4uL1OQkQ_8F20jPzy2X1Wa2', 'Mapas Climáticos'],   // 22/12/2026: pasta própria (CONFIG.PASTAS.mapasClimaticos)
+    'monitor-climatico': ['1SXuqt0iTd50PN93Sa8WvwWAB2ZZDAmET', 'Chuva e tendência']   // 23/11/2026: ferramenta em avaliação (painel de testes)
   };
   function pastaDoArquivo(nome) {   // mesma regra do destinoPrevisao_ (SalvarArquivo.gs)
     var f = FERRAMENTA();
@@ -207,12 +240,81 @@
       if (/previsoes_e_avisos|boletim/i.test(nome) || /\.docx$/i.test(nome)) f = 'previsao-boletim';
       else if (/previsao_cidades|cidade/i.test(nome)) f = 'previsao-cidades';
     }
-    var p = PASTAS[f]; return p ? { url: 'https://drive.google.com/drive/folders/' + p[0], nome: p[1] } : null;
+    return pastaInfo(f);
   }
+  function pastaInfo(f) { var p = PASTAS[f]; return p ? { url: 'https://drive.google.com/drive/folders/' + p[0], nome: p[1], caminho: p[2] || p[1] } : null; }
+  // 10/12/2026: pasta de destino de cada material (aparece no painel ANTES de salvar)
+  function pastaDoMaterial(m) {
+    var f = FERRAMENTA();
+    if (f === 'previsao') f = /^btnBul/.test(m.id || '') ? 'previsao-boletim' : /^btnCid/.test(m.id || '') ? 'previsao-cidades' : 'previsao';
+    return pastaInfo(f);
+  }
+  function linhaPasta(p) {
+    return p ? '<span class="destino">' + IC_PASTA + 'Vai para o Drive, <b>automaticamente</b>, na pasta <a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.caminho) + '</a></span>' : '';
+  }
+  // 10/12/2026: enquanto algum arquivo está indo para o Drive, o painel não fecha e a página avisa antes de sair
+  function enviando() { return Object.keys(RES).some(function (k) { return RES[k] && RES[k].estado === 'and' && RES[k].drive; }); }
+  window.addEventListener('beforeunload', function (e) { if (enviando()) { e.preventDefault(); e.returnValue = 'Ainda enviando arquivo para o Drive.'; return e.returnValue; } });
   function subirManual(nome) {
     var p = pastaDoArquivo(nome);
     return ' <b>Suba este arquivo manualmente no Drive</b>' + (p ? ', na pasta <a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.nome) + '</a>' : '') +
       ' (o arquivo está na pasta Downloads do seu PC).';
+  }
+
+  /* ---------------- 03/12/2026: navegador e erros do Drive explicados ----------------
+     O código das ferramentas é o mesmo em Chrome, Edge, Firefox e Safari. O que muda de um navegador para outro é se ele
+     deixa a página do Apps Script usar o login do Google (cookies de terceiros / prevenção de rastreamento) e se há
+     mais de uma conta Google aberta. Aqui o erro devolvido pelo Apps Script vira uma explicação com o que fazer. */
+  var NAV = (function () {
+    var u = navigator.userAgent || '';
+    if (/Trident\/|MSIE /.test(u)) return 'ie';
+    if (/Edg\//.test(u)) return 'edge';
+    if (/OPR\//.test(u)) return 'opera';
+    if (/Firefox\//.test(u)) return 'firefox';
+    if (/Chrome\//.test(u)) return 'chrome';
+    if (/Safari\//.test(u)) return 'safari';
+    return 'outro';
+  })();
+  var NOME_NAV = { ie: 'Internet Explorer', edge: 'Microsoft Edge', opera: 'Opera', firefox: 'Firefox', chrome: 'Google Chrome', safari: 'Safari', outro: 'este navegador' };
+  function navegadorSemSuporte() {
+    try {
+      return NAV === 'ie' || !window.Promise || !window.fetch || !window.Blob || !window.URL || !URL.createObjectURL ||
+        !window.HTMLCanvasElement || !HTMLCanvasElement.prototype.toBlob || typeof window.Symbol !== 'function' || !window.TextDecoder;
+    } catch (e) { return true; }
+  }
+  // passo a passo para liberar o login do Google, por navegador
+  function comoLiberarCookies() {
+    var g = '<code>[*.]google.com</code> e <code>[*.]googleusercontent.com</code>';
+    switch (NAV) {
+      case 'edge': return '<b>No Edge:</b> Configurações › <b>Cookies e permissões de site</b> › Gerenciar e excluir cookies › em <b>Permitir</b>, adicione ' + g +
+        '. Em Configurações › Privacidade › <b>Prevenção de rastreamento</b>, use <b>Balanceada</b> (não “Estrita”). Feche o Edge e abra a ferramenta de novo.';
+      case 'chrome': return '<b>No Chrome:</b> Configurações › Privacidade e segurança › <b>Cookies de terceiros</b> › em “Sites que podem usar cookies de terceiros”, adicione ' + g + '. Recarregue a página.';
+      case 'firefox': return '<b>No Firefox:</b> clique no escudo à esquerda do endereço e <b>desative a Proteção aprimorada contra rastreamento</b> para este site, ou em Configurações › Privacidade use <b>Padrão</b> (não “Rigoroso”). Recarregue a página.';
+      case 'safari': return '<b>No Safari:</b> Ajustes › Privacidade › desmarque <b>Impedir rastreamento entre sites</b> (ou use o Chrome/Edge para salvar no Drive). Recarregue a página.';
+      default: return 'Permita cookies para ' + g + ' nas configurações do navegador e recarregue a página.';
+    }
+  }
+  var DICA_CONTAS = 'Se houver <b>mais de uma conta Google aberta</b> neste navegador (por exemplo, a pessoal e a do IGAM), o Apps Script pode usar a conta errada: ' +
+    'abra a ferramenta numa <b>janela anônima/InPrivate</b> entrando só com a conta institucional, ou saia das outras contas.';
+  // e = erro do google.script.run (ou {tempo:true}); devolve {tipo, html, repetir}
+  function explicarErro(e, nome) {
+    var m = String((e && e.message) || e || ''), p = pastaDoArquivo(nome || '');
+    var pasta = p ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.nome) + '</a>' : 'de destino';
+    if (e && e.semFuncao) return { tipo: 'versao', html: 'O Apps Script em uso não tem a função de salvar. Avise a equipe que mantém a ferramenta (implantação desatualizada).' };
+    if (/reading from storage|PERMISSION_DENIED/i.test(m))
+      return { tipo: 'contas', html: 'O Google recusou o pedido porque há <b>mais de uma conta Google</b> aberta neste navegador e ele usou a conta errada. ' +
+        'Abra a ferramenta numa <b>janela anônima/InPrivate</b> entrando só com a conta institucional, ou saia das outras contas Google e recarregue a página.' };
+    if (/Access denied|No item with the given ID|do not have permission|Acesso negado|n[ãa]o tem permiss|Nenhum item com o ID|insufficient permissions|Permission denied/i.test(m))
+      return { tipo: 'pasta', html: 'Sua conta <b>não tem permissão de edição na pasta ' + pasta + '</b> do Drive. Peça a quem administra a pasta para compartilhá-la com você como <b>Editor</b> (ou com o grupo da equipe).' };
+    if (/Authori[sz]ation is required|autoriza|identificar seu usu[áa]rio|login|sign in|ScriptError/i.test(m))
+      return { tipo: 'autorizacao', html: 'O Google não reconheceu o seu login nesta página. Abra o link da ferramenta de novo, <b>aceite a autorização</b> se o Google pedir e recarregue (Ctrl+Shift+R). ' + DICA_CONTAS };
+    if (/too many times|quota|limite|Service invoked|Rate Limit/i.test(m))
+      return { tipo: 'limite', html: 'O Google limitou os pedidos por alguns minutos. Espere 1 ou 2 minutos e clique em “Tentar o Drive de novo”.', repetir: true };
+    if (e && e.tempo)
+      return { tipo: 'tempo', html: 'O Drive <b>não respondeu</b>. Isso costuma acontecer quando o navegador bloqueia o login do Google dentro da ferramenta. ' + comoLiberarCookies() + ' ' + DICA_CONTAS };
+    if (/NetworkError|HTTP 0|Failed to fetch|connection|conex|server error|try again|unavailable|indispon|timeout/i.test(m))
+      return { tipo: 'conexao', html: 'A conexão com o Drive falhou. Se acontecer de novo, o navegador pode estar bloqueando o login do Google: ' + comoLiberarCookies(), repetir: true };
+    return { tipo: 'outro', html: esc(m || 'erro desconhecido') + '. Se continuar, teste no Google Chrome com só a conta institucional.' };
   }
 
   /* ---------------- materiais de cada ferramenta (botão original que gera o arquivo) ---------------- */
@@ -233,7 +335,8 @@
       { id: 'kmlBtn', nome: 'Polígonos', tipo: 'KML', desc: 'Para o Google Earth / QGIS' }
     ],
     'chuva': [
-      { id: 'pngBtn', nome: 'Mapa de chuva e tendência', tipo: 'PNG', desc: 'Imagem 300 dpi' }
+      { id: 'pngBtn', nome: 'Mapa de chuva e tendência', tipo: 'PNG', desc: 'Imagem 300 dpi' },
+      { id: 'kmlBtn', nome: 'Áreas de chuva e tendência', tipo: 'KML', desc: 'Para o Google Earth / QGIS (as áreas da aba aberta)' }   // 29/12/2026
     ],
     'alertas': [
       // o KML do alerta e o relatório final são salvos pelos próprios botões do Alertas: aqui só o aviso de onde fazer
@@ -246,8 +349,8 @@
     ],
     // ferramentas novas (09/11/2026)
     'curto-prazo': [
-      { id: 'cpPngA', nome: 'Mapa de chuva', tipo: 'PNG', desc: 'Modelo e período da tela (no Comparar: GFS)', precisa: 'Clique em “Carregar dados”' },
-      { id: 'cpPngB', nome: 'Mapa de chuva (WRF)', tipo: 'PNG', desc: 'Só no Comparar', precisa: 'Clique em “Carregar dados”' },
+      { id: 'cpPngA', nome: 'Mapa de chuva', tipo: 'PNG', desc: 'Modelo e período da tela (no Comparar: mapa 1)', precisa: 'Clique em “Carregar dados”' },
+      { id: 'cpPngB', nome: 'Mapa de chuva (mapa 2)', tipo: 'PNG', desc: 'Só no Comparar', precisa: 'Clique em “Carregar dados”' },
       { id: 'cpCsvMeso', nome: 'Tabela das mesorregiões', tipo: 'CSV', precisa: 'Clique em “Carregar dados”' },
       { id: 'cpCsvCid', nome: 'Tabela das cidades', tipo: 'CSV', precisa: 'Clique em “Carregar dados”' }
     ],
@@ -255,6 +358,12 @@
       { id: 'urPng', nome: 'Mapa de umidade mínima', tipo: 'PNG', desc: 'Imagem 300 dpi', vista: '#abaMapa', precisa: 'Clique em “Carregar dados”' },
       { id: 'urCsv', nome: 'Tabela das mesorregiões', tipo: 'CSV', vista: '#abaMapa', precisa: 'Clique em “Carregar dados”' },
       { id: 'relPdf', nome: 'Relatório (Aviso Meteorológico)', tipo: 'PDF', desc: 'A4, igual à prévia', vista: '#abaRel', onde: 'Relatório (PDF)', aba: '#abaRelBtn', precisa: 'Carregue os dados na aba Mapa e tabela' }
+    ],
+    // 22/12/2026: Altas Temperaturas (ferramenta nova)
+    'altas-temperaturas': [
+      { id: 'tpPng', nome: 'Mapa aberto', tipo: 'PNG', desc: 'Imagem 300 dpi', precisa: 'Abra um mapa só (na síntese, clique num dos 4 mapas)' },
+      { id: 'tpPrancha', nome: 'Síntese 2 × 2', tipo: 'PNG', desc: 'Os 4 mapas da síntese numa imagem', precisa: 'Espere os dados carregarem' },
+      { id: 'tpCsv', nome: 'Mesorregiões', tipo: 'CSV', precisa: 'Espere os dados carregarem' }
     ],
     // Mapas Climáticos (13/11/2026): os PNG só liberam com a conferência concluída e "Conferido por" preenchido
     'mapas-climaticos': [
@@ -304,7 +413,22 @@
       // 13/11/2026: aba Barragens e municípios (72/96 h)
       { id: 'brPng', nome: 'Barragens/município · figura aberta', tipo: 'PNG', desc: 'Representação escolhida na tela', onde: 'Barragens e municípios', aba: '.tab[data-tab=barr]', precisa: 'Clique em “Buscar dados do GFS” na aba Barragens e municípios' },
       { id: 'brPdf', nome: 'Barragens/município · boletim', tipo: 'PDF', desc: 'Texto, figura e previsão diária', onde: 'Barragens e municípios', aba: '.tab[data-tab=barr]', precisa: 'Clique em “Buscar dados do GFS” na aba Barragens e municípios' },
-      { id: 'brCsv', nome: 'Barragens/município · tabelas', tipo: 'CSV', desc: 'Chuva por município e por barragem', onde: 'Barragens e municípios', aba: '.tab[data-tab=barr]', precisa: 'Clique em “Buscar dados do GFS” na aba Barragens e municípios' }
+      { id: 'brCsv', nome: 'Barragens/município · tabelas', tipo: 'CSV', desc: 'Chuva por município e por barragem', onde: 'Barragens e municípios', aba: '.tab[data-tab=barr]', precisa: 'Clique em “Buscar dados do GFS” na aba Barragens e municípios' },
+      // 10/12/2026 (em teste): modo Manual (reservatorios/manual.js) — mapas desenhados ou importados do PNG da Chuva
+      // 14/12/2026: aba "Relatório (PDF)" (reservatorios/relatorio.js) — aparece o botão do documento escolhido
+      { id: 'rpPdfTend', nome: 'Relatório · Tendência Quinzenal', tipo: 'PDF', desc: 'Week 1 + Week 2 com os textos (modelo da equipe)', onde: 'Relatório (PDF)', aba: '#rpTabBtn', precisa: 'Gere a Week 1 e a Week 2 (aba Tendência ou modo Manual)' },
+      { id: 'rpPdfRes', nome: 'Relatório · Reservatórios', tipo: 'PDF', desc: 'Mapa e tabela dos 17 reservatórios (modelo da equipe)', onde: 'Relatório (PDF)', aba: '#rpTabBtn', precisa: 'Gere o mapa da aba Reservatórios (ou do modo Manual)' },
+      { id: 'mnPng_reserv', nome: 'Manual · Reservatórios', tipo: 'PNG', desc: 'Mapa Week 1 (desenho do meteorologista)', vista: '#mnPrev_reserv', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnCsv_reserv', nome: 'Manual · Reservatórios', tipo: 'CSV', desc: 'Faixa em cada reservatório', vista: '#mnPrev_reserv', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnPng_w1', nome: 'Manual · Tendência Week 1', tipo: 'PNG', desc: 'Desenho do meteorologista', vista: '#mnPrev_w1', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnPng_w2', nome: 'Manual · Tendência Week 2', tipo: 'PNG', desc: 'Desenho do meteorologista', vista: '#mnPrev_w2', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnCsv_weekly', nome: 'Manual · Tendência', tipo: 'CSV', desc: 'Faixas por mesorregião (Week 1 e Week 2)', vista: '#mnPrev_w1', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnPng_a24', nome: 'Manual · Acumulado 24 h', tipo: 'PNG', desc: 'Desenho do meteorologista', vista: '#mnPrev_a24', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnPng_a72', nome: 'Manual · Acumulado 3 dias', tipo: 'PNG', desc: 'Desenho do meteorologista', vista: '#mnPrev_a72', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnPng_a120', nome: 'Manual · Acumulado 5 dias', tipo: 'PNG', desc: 'Desenho do meteorologista', vista: '#mnPrev_a120', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnCsv_accum', nome: 'Manual · Acumulados', tipo: 'CSV', desc: 'Faixas por mesorregião (24 h, 3 e 5 dias)', vista: '#mnPrev_a24', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnPng_barr', nome: 'Manual · Barragens/município', tipo: 'PNG', desc: 'Desenho do meteorologista', vista: '#mnPrev_barr', precisa: 'Desenhe ou importe as áreas no modo Manual' },
+      { id: 'mnCsv_barr', nome: 'Manual · Barragens/município', tipo: 'CSV', desc: 'Faixa em cada barragem ou no município', vista: '#mnPrev_barr', precisa: 'Desenhe ou importe as áreas no modo Manual' }
     ]
   };
   function materiais() {
@@ -335,16 +459,25 @@
 
   /* ---------------- prévia do mapa (da aba aberta) ---------------- */
   // seletores dos mapas/páginas que a ferramenta mostra na tela; aparece a que estiver visível.
+  // Monitor Climático (23/11/2026): as etapas 1 e 2 são as dos Mapas Climáticos; a aba 3 tem o produto aberto (PNG, GeoTIFF, ASCII)
+  // 22/12/2026: o Monitor (só no teste) não tem as abas 3 e 4 do boletim mensal da equipe (#abaClima, #abaBol)
+  MATERIAIS['monitor-climatico'] = MATERIAIS['mapas-climaticos'].filter(function (m) { return m.vista !== '#abaClima' && m.vista !== '#abaBol'; }).concat([
+    { id: 'monPng', nome: 'Monitoramento: produto aberto (em avaliação)', tipo: 'PNG', desc: 'Categoria, SPI, MERGE, estações + satélite, incerteza ou dias ≥ 30 °C', vista: '#abaMonitor', onde: '3 · Monitoramento', aba: '#abaMonitorBtn', precisa: 'Abra a aba 3; a conferência precisa estar concluída (produtos do MERGE não dependem dela)' },
+    { id: 'monTif', nome: 'Monitoramento: grade do produto', tipo: 'GeoTIFF', vista: '#abaMonitor', onde: '3 · Monitoramento', aba: '#abaMonitorBtn', precisa: 'Abra a aba 3 e espere o mapa' },
+    { id: 'monValCsv', nome: 'Histórico da validação mês a mês', tipo: 'CSV', vista: '#abaMonitor', onde: '3 · Monitoramento', aba: '#abaMonitorBtn', precisa: 'Registre ao menos um mês' }
+  ]);
   var PREVIAS = {
     'previsao': [['#paper svg', 'Mapa do dia'], ['#bPages .a4 svg', 'Boletim (página 1)'], ['#cPages .a4 svg', 'Previsão por cidade (página 1)']],
     'tempo-severo': [[null, 'Mapa final', layoutAoVivo]],   // 09/11: sem o painel na tela, monta na hora
     'chuva': [[null, 'Mapa final', layoutAoVivo]],   // 09/11: sem o painel na tela, monta na hora
     'alertas': [['#mapSvg', 'Mapa de alertas'], ['#relPages .a4 svg', 'Relatório (página 1)']],
-    'curto-prazo': [['#cpMapaA img', 'Mapa'], ['#cpMapaB img', 'WRF']],
+    'curto-prazo': [['#cpMapaA img', 'Mapa'], ['#cpMapaB img', 'Mapa 2 (Comparar)']],
     'umidade-minima': [['#urMapa img', 'Mapa de umidade mínima'], ['#relCanvas', 'Relatório (página 1)']],
+    'altas-temperaturas': [['#tpMapa img', 'Mapa de altas temperaturas']],
     'mapas-climaticos': [['#mcMapa img', 'Mapa'], ['#mcEstSvg', 'Estações']],
+    'monitor-climatico': [['#mcMapa img', 'Mapa (aba 2)'], ['#monMapa img', 'Monitoramento'], ['#mcEstSvg', 'Estações']],
     'reservatorios': [['#resCanvas', 'Reservatórios'], ['#wk1Canvas', 'Week 1'], ['#wk2Canvas', 'Week 2'],
-      ['#a24Canvas', '24 h'], ['#a72Canvas', '3 dias'], ['#a120Canvas', '5 dias'], ['#brMapa img', 'Barragens e municípios']]
+      ['#a24Canvas', '24 h'], ['#a72Canvas', '3 dias'], ['#a120Canvas', '5 dias'], ['#brMapa img', 'Barragens e municípios'], ['#mnPrev_reserv img', 'Manual · Reservatórios'], ['#mnPrev_w1 img', 'Manual · Week 1'], ['#mnPrev_w2 img', 'Manual · Week 2'], ['#mnPrev_a24 img', 'Manual · 24 h'], ['#mnPrev_a72 img', 'Manual · 3 dias'], ['#mnPrev_a120 img', 'Manual · 5 dias'], ['#mnPrev_barr img', 'Manual · Barragens/município'], ['#rpPrev canvas', 'Relatório (página 1)']]
   };
   // Tempo Severo e Chuva: o "Mapa final" só é desenhado quando aparece na tela; se ainda não foi,
   // a prévia é montada na hora com o mesmo layout (sem o mapa base, que demora a carregar).
@@ -426,6 +559,7 @@
   // Um clique em "Salvar no PC e no Drive" gera o material e salva nos dois lugares ao mesmo tempo.
   // Resultado: verde = salvo no PC e no Drive; laranja = salvo só em um dos dois; vermelho = não foi salvo.
   var fundo, janela, mats, resumo, botao, aviso, esperando = null, RES = {};
+  var IC_PASTA = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   var IC_SALVAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg>';
   function montar() {
     if (fundo) return;
@@ -434,7 +568,7 @@
     fundo.innerHTML = '<div id="smJanela" role="dialog" aria-modal="true" aria-labelledby="smTitulo">' +
       '<div class="cab"><h2 id="smTitulo">Opções de salvamento<span class="mapa"></span></h2>' +
       '<svg class="rs" viewBox="0 0 218 64" preserveAspectRatio="none" aria-hidden="true"><path d="M42 0H218V64H0Z" fill="#006cbf"/><path d="M42 0H83L40 64H0Z" fill="#a9e0f4"/><path d="M83 0H121L78 64H40Z" fill="#078fd2"/></svg></div>' +
-      '<div class="sec"><div class="prev" hidden></div><div class="mats"></div></div>' +
+      '<div class="sec"><div class="espera" role="alert" hidden></div><div class="prev" hidden></div><div class="mats"></div></div>' +
       '<div class="rod"><div class="resumo" aria-live="polite"></div><button type="button" class="bt fechar">Fechar</button></div></div>';
     document.body.appendChild(fundo);
     janela = fundo.querySelector('#smJanela');
@@ -444,10 +578,23 @@
     fundo.addEventListener('click', function (e) { if (e.target === fundo) fechar(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && fundo.classList.contains('on')) fechar(); });
   }
-  function fechar() { fundo.classList.remove('on'); if (botao) botao.focus(); }
+  function fechar() {
+    if (enviando()) {   // 10/12/2026: não fecha no meio do envio
+      var e = fundo.querySelector('.espera'); if (e) { e.classList.remove('pisca'); void e.offsetWidth; e.classList.add('pisca'); }
+      return;
+    }
+    fundo.classList.remove('on'); if (botao) botao.focus();
+  }
+  function travaEnvio() {
+    if (!fundo) return;
+    var on = enviando(), e = fundo.querySelector('.espera'), f = fundo.querySelector('.fechar');
+    e.hidden = !on;
+    if (on) e.innerHTML = '<span class="gira" aria-hidden="true"></span><span><b>AGUARDE: enviando para o Drive.</b> Não feche este painel nem a página e não recarregue até aparecer a mensagem <b>verde</b> “salvo no PC e no Drive”. Fechar antes pode deixar o arquivo <b>fora do Drive</b>.</span>';
+    f.disabled = on; f.textContent = on ? 'Aguarde o envio…' : 'Fechar';
+  }
   function aberto() { return !!(fundo && fundo.classList.contains('on')); }
 
-  var NOMES = { 'previsao': 'Previsão diária', 'tempo-severo': 'Tempo Severo', 'chuva': 'Chuva e Tendência', 'alertas': 'Alertas', 'reservatorios': 'Reservatórios e Tendência', 'curto-prazo': 'Curto Prazo', 'umidade-minima': 'Umidade Mínima', 'mapas-climaticos': 'Mapas Climáticos' };
+  var NOMES = { 'previsao': 'Previsão diária', 'tempo-severo': 'Tempo Severo', 'chuva': 'Chuva e Tendência', 'alertas': 'Alertas', 'reservatorios': 'Reservatórios e Tendência', 'curto-prazo': 'Curto Prazo', 'umidade-minima': 'Umidade Mínima', 'altas-temperaturas': 'Altas Temperaturas', 'mapas-climaticos': 'Mapas Climáticos', 'monitor-climatico': 'Monitor Climático' };
   function nomeDoMapa() {   // ferramenta · aba aberta (ex.: "Previsão diária · Boletim em PDF")
     var aba = document.querySelector('[role=tab][aria-selected=true], .tab.active');
     var t = aba ? aba.textContent.replace(/\s+/g, ' ').trim() : '';
@@ -477,7 +624,7 @@
       var el = document.createElement('div');
       el.className = 'mat' + (s.ok ? '' : ' off');
       el.innerHTML = '<div class="lin"><span class="tipo">' + esc(m.tipo) + '</span><span class="tx">' + esc(m.nome) +
-        '<small>' + esc(!s.ok ? s.motivo : (m.desc || '')) + '</small></span>' +
+        '<small>' + esc(!s.ok ? s.motivo : (m.desc || '')) + '</small>' + (s.ok && m.tipo !== 'TXT' ? linhaPasta(pastaDoMaterial(m)) : '') + '</span>' +
         (s.ok ? '<button type="button" class="bt pri salvar"' + (andando ? ' disabled' : '') + '>' + IC_PC + IC_DRIVE + (andando ? 'Salvando…' : 'Salvar no PC e no Drive') + '</button>' : '') + '</div>' +
         (r ? htmlRes(r) : '');
       var b = el.querySelector('.salvar');
@@ -547,7 +694,7 @@
   }
 
   /* ---------------- conferência do padrão (antes de salvar) ---------------- */
-  // Padrões do Guia Rápido: mapa base OSM padrão; validade às 09h do dia seguinte; nenhuma cidade "Sem informação";
+  // Padrões do Guia Rápido: mapa base OSM padrão; validade às 9h do dia seguinte; nenhuma cidade "Sem informação";
   // imagens do CPC com menos de 36 h. Fora do padrão, o painel avisa e pede confirmação antes de salvar.
   var NOME_FUNDO = { '': 'Nenhum', osm: 'OSM padrão', osmfr: 'OSM França', osmde: 'OSM Alemanha', ofm: 'OpenFreeMap (sem nomes)' };
   function valor(id) { var e = document.getElementById(id); return e ? e.value : null; }
@@ -572,7 +719,7 @@
     if (fer === 'previsao' && ehMapa(m)) {
       var d = valor('date'), vt = valor('valTime'), vd = valor('valDate');
       if (d && vt != null && vd != null && (vt !== '09:00' || vd !== maisUmDia(d)))
-        f.push('Validade: <b>' + esc(vt || '—') + ' do dia ' + esc(br(vd)) + '</b> (padrão: 09h do dia ' + esc(br(maisUmDia(d))) + ').');
+        f.push('Validade: <b>' + esc(vt || '—') + ' do dia ' + esc(br(vd)) + '</b> (padrão: 9h do dia ' + esc(br(maisUmDia(d))) + ').');
       if (/Mapa do dia/.test(m.nome)) {
         var sem = [].slice.call(document.querySelectorAll('#rows .trow')).filter(function (r) { return /Sem informa/i.test(r.textContent); }).length;
         if (sem) f.push('<b>' + sem + ' cidade' + (sem > 1 ? 's' : '') + '</b> em “Sem informação”.');
@@ -582,7 +729,7 @@
       var tend = fer === 'chuva' && (document.querySelector('#tabTend[aria-selected=true], #tabTend.active, #tabTend.on') || /tend/i.test(String(window.product || '')));
       var base = tend ? valor('trendDate2') : valor('forecastDate'), vu = valor('validUntil');
       if (base && vu && vu.slice(0, 16) !== maisUmDia(base) + 'T09:00')
-        f.push('Válido até: <b>' + esc(br(vu.slice(0, 10)) + ' ' + vu.slice(11, 16)) + '</b> (padrão: 09h do dia ' + esc(br(maisUmDia(base))) + (tend ? ', dia seguinte ao 2º dia' : '') + ').');
+        f.push('Válido até: <b>' + esc(br(vu.slice(0, 10)) + ' ' + vu.slice(11, 16)) + '</b> (padrão: 9h do dia ' + esc(br(maisUmDia(base))) + (tend ? ', dia seguinte ao último dia da tendência' : '') + ').');
     }
     if (fer === 'reservatorios' && document.querySelector('#cpcVersao .warn')) f.push('Imagens do CPC com <b>mais de 36 h</b>. Confira o ciclo e busque de novo.');
     return f;
@@ -609,7 +756,7 @@
     return aviso;
   }
   function mostrarResumo() {
-    if (resumo) resumo.innerHTML = 'Um clique salva no <b>PC</b> (pasta Downloads) e no <b>Drive</b> ao mesmo tempo.';
+    if (resumo) resumo.innerHTML = 'Um clique salva no <b>PC</b> (pasta Downloads) e no <b>Drive</b>, na pasta certa, ao mesmo tempo. <b>Espere a mensagem verde</b> antes de fechar.';
   }
 
   // salva o arquivo gerado no PC e no Drive ao mesmo tempo e mostra o resultado em cores
@@ -622,30 +769,48 @@
       else fim(k, it, 'erro', '<b>' + esc(it.nome) + ' não foi salvo.</b>');
       return;
     }
-    var r = RES[k] = { estado: 'and', html: 'Salvando <b>' + esc(it.nome) + '</b> no Drive…', it: it, k: k };
+    var pd = pastaDoArquivo(it.nome);
+    var r = RES[k] = { estado: 'and', drive: true, html: '<span class="gira" aria-hidden="true"></span>Enviando <b>' + esc(it.nome) + '</b> para o Drive' + (pd ? ', pasta <b>' + esc(pd.caminho) + '</b>' : '') + '… <b>aguarde a mensagem verde</b>.', it: it, k: k };
     atualizar(r);
     var p;
     if (it.driveFeito && !soDrive) p = Promise.resolve(it.driveFeito);
     else if (it.drivePromessa && !soDrive) p = it.drivePromessa;
     else if (it.salvarDrive) p = paraBase64(it.blob).then(function (b64) { return it.salvarDrive(it.blob, b64); });
-    else if (temAppsScript()) p = salvarArquivoNoDrive(it.nome, it.blob);
+    else if (temAppsScript()) p = salvarComNovaTentativa(it, k);
     else p = Promise.reject({ semDrive: true });
-    Promise.resolve(p).then(function (d) {
-      var u = urlOk(d && d.url), lk = u ? ' — <a href="' + esc(u) + '" target="_blank" rel="noopener">abrir no Drive</a>' : '';
-      if (pc) fim(k, it, 'ok', '✓ <b>' + esc(it.nome) + '</b> salvo no PC (pasta Downloads) e no Drive' + (d && d.texto ? ' ' + esc(d.texto) : '') + lk + '.');
-      else if (it.semPc) fim(k, it, 'ok', '✓ <b>' + esc(it.nome) + '</b> salvo no Drive' + (d && d.texto ? ' ' + esc(d.texto) : '') + lk + '.');
-      else fim(k, it, 'parcial', '<b>' + esc(it.nome) + '</b>: salvo no Drive' + lk + ', mas <b>não foi salvo no PC</b>.');
-    }, function (e) {
-      var motivo = e && e.semDrive ? 'esta plataforma de teste não está ligada ao Drive (na plataforma oficial, salva no Drive da equipe)'
-        : ((e && e.message) ? e.message : String(e || 'erro'));
+    Promise.resolve(p).then(function (d) { sucesso(it, k, pc, d); }, function (e) {
+      var motivo = e && e.semDrive ? 'esta plataforma de teste não está ligada ao Drive (na plataforma oficial, salva no Drive da equipe)' : '';
       var tentar = e && e.semDrive ? '' : ' <button type="button" class="mini" data-a="drive2">Tentar o Drive de novo</button>';
-      if (e && e.semDrive) { if (pc) fim(k, it, 'parcial', '<b>' + esc(it.nome) + '</b>: salvo no PC (pasta Downloads), mas <b>não foi salvo no Drive</b>: ' + esc(motivo) + '.'); alertaTeste(it.nome); }
-      else if (pc) fim(k, it, 'erro', '⚠ <b>' + esc(it.nome) + '</b> foi salvo no PC, mas <b>NÃO foi salvo no Drive</b> (' + esc(motivo) + ').' + subirManual(it.nome) + tentar);
-      else fim(k, it, 'erro', '<b>' + esc(it.nome) + ' não foi salvo</b> (Drive: ' + esc(motivo) + '). Gere o arquivo de novo e suba manualmente no Drive.' + tentar);
+      if (e && e.semDrive) { if (pc) fim(k, it, 'parcial', '<b>' + esc(it.nome) + '</b>: salvo no PC (pasta Downloads), mas <b>não foi salvo no Drive</b>: ' + esc(motivo) + '.'); alertaTeste(it.nome); return; }
+      var x = explicarErro(e, it.nome);
+      registrarFalha(x);
+      if (pc) fim(k, it, 'erro', '⚠ <b>' + esc(it.nome) + '</b> foi salvo no PC, mas <b>NÃO foi salvo no Drive</b>.<div class="porque">' + x.html + '</div>' + subirManual(it.nome) + tentar);
+      else fim(k, it, 'erro', '<b>' + esc(it.nome) + ' não foi salvo</b>.<div class="porque">' + x.html + '</div> Gere o arquivo de novo e suba manualmente no Drive.' + tentar);
+    });
+  }
+  function sucesso(it, k, pc, d) {
+    var u = urlOk(d && d.url), lk = u ? ' — <a href="' + esc(u) + '" target="_blank" rel="noopener">abrir no Drive</a>' : '';
+    // 03/12/2026: o Apps Script (proposta para SalvarArquivo.gs) devolve os arquivos antigos do mesmo produto e data que foram substituídos
+    var sub = d && d.substituidos && d.substituidos.length ? ' <span class="subst">Substituiu ' + (d.substituidos.length === 1 ? 'a versão anterior' : d.substituidos.length + ' versões anteriores') +
+      ' do mesmo produto e data (' + d.substituidos.map(esc).join(', ') + '), que foi para a lixeira do Drive.</span>' : '';
+    var pd = pastaDoArquivo(it.nome), naPasta = pd ? ', na pasta <b>' + esc(pd.caminho) + '</b>' : '';
+    if (pc) fim(k, it, 'ok', '✓ <b>' + esc(it.nome) + '</b> salvo no PC (pasta Downloads) e no Drive' + naPasta + (d && d.texto ? ' ' + esc(d.texto) : '') + lk + '. Pode fechar.' + sub);
+    else if (it.semPc) fim(k, it, 'ok', '✓ <b>' + esc(it.nome) + '</b> salvo no Drive' + naPasta + (d && d.texto ? ' ' + esc(d.texto) : '') + lk + '. Pode fechar.' + sub);
+    else fim(k, it, 'parcial', '<b>' + esc(it.nome) + '</b>: salvo no Drive' + lk + ', mas <b>não foi salvo no PC</b>.' + sub);
+  }
+  // uma nova tentativa automática em falha de conexão (nunca em falta de permissão, nem quando o Drive só demorou:
+  // nesse caso o primeiro envio ainda pode chegar). Resposta que chega depois do tempo-limite atualiza a mensagem.
+  function salvarComNovaTentativa(it, k) {
+    var tarde = function (e, v) { if (!e) sucesso(it, k, it.pcOk, { url: v && v.url, nome: v && v.nome, substituidos: v && v.substituidos, texto: '(o Drive respondeu com atraso)' }); };
+    return salvarArquivoNoDrive(it.nome, it.blob, tarde).catch(function (e) {
+      if (!explicarErro(e, it.nome).repetir) throw e;
+      atualizar(RES[k] = { estado: 'and', drive: true, html: '<span class="gira" aria-hidden="true"></span>A conexão com o Drive falhou; tentando de novo <b>' + esc(it.nome) + '</b>… <b>aguarde</b>.', it: it, k: k });
+      return new Promise(function (r) { setTimeout(r, 4000); }).then(function () { return salvarArquivoNoDrive(it.nome, it.blob, tarde); });
     });
   }
   function fim(k, it, estado, html) { atualizar(RES[k] = { estado: estado, html: html, it: it, k: k }); }
   function atualizar(r) {
+    setTimeout(travaEnvio, 0);
     var naLista = materiais().some(function (m) { return chave(m) === r.k && !situacao(m).fora; });
     if (aberto() && naLista) desenharMateriais();   // mensagem embaixo do material
     else {   // painel fechado ou arquivo salvo direto pela ferramenta: aviso no canto da tela
@@ -658,7 +823,7 @@
     montar();
     desenharMateriais();
     mostrarResumo();
-    fundo.classList.add('on');
+    fundo.classList.add('on'); travaEnvio();
     var b = mats.querySelector('.salvar:not([disabled])') || fundo.querySelector('.fechar');
     if (b) b.focus();
   }
@@ -762,6 +927,63 @@
     var b = v.querySelector('button'); b.onclick = function () { v.remove(); }; b.focus();
     v.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); v.remove(); } });
   }
+  /* ---------------- 03/12/2026: aviso de navegador sem suporte e teste do Drive ao abrir ----------------
+     Navegador antigo (Internet Explorer): faixa vermelha fixa, porque mapas, PDF e Apps Script não funcionam nele.
+     Plataforma oficial: ao abrir, um pedido leve ao Apps Script confirma se o Drive responde neste navegador
+     (verificarDrive, se existir, também confere a permissão em cada pasta; senão pastaDestinoUrl, que só lê).
+     Se falhar, aparece uma faixa laranja com o motivo e o passo a passo ANTES de a pessoa gerar os arquivos. */
+  var diag = null, falhas = 0;
+  function faixaDiag(html, vermelho) {
+    if (!diag) {
+      diag = document.createElement('div'); diag.id = 'smDiag'; diag.setAttribute('role', 'alert');
+      var t = document.getElementById('smTeste');
+      if (t && t.parentNode) t.parentNode.insertBefore(diag, t.nextSibling); else document.body.insertBefore(diag, document.body.firstChild);
+    }
+    diag.className = vermelho ? 'vermelho' : '';
+    diag.innerHTML = '<button type="button" class="x" aria-label="Fechar aviso">&times;</button>' + html;
+    diag.querySelector('.x').onclick = function () { diag.remove(); diag = null; };
+    var b = diag.querySelector('[data-a=testar]'); if (b) b.onclick = function () { b.disabled = true; b.textContent = 'Testando…'; testarDrive(true); };
+    var m = diag.querySelector('[data-a=mais]'); if (m) m.onclick = function () { var d = diag.querySelector('.mais'); d.hidden = !d.hidden; };
+    return diag;
+  }
+  function avisoNavegador() {
+    if (!navegadorSemSuporte() || document.getElementById('smDiag')) return;
+    faixaDiag('<b class="t">⚠ ' + esc(NOME_NAV[NAV] === 'este navegador' ? 'Este navegador' : NOME_NAV[NAV]) + ' não é compatível com as ferramentas.</b> ' +
+      'Mapas, PDF e o salvamento no Drive podem não funcionar. Use o <b>Google Chrome</b>, o <b>Microsoft Edge</b> ou o <b>Firefox</b> atualizados.', true);
+  }
+  function registrarFalha(x) {   // depois de 1 falha de login/conexão, a faixa do topo explica (fica até a pessoa fechar)
+    if (!x || x.tipo === 'limite' || x.tipo === 'outro') return;
+    falhas++;
+    mostrarDiag(x, 'O último arquivo não foi salvo no Drive.');
+  }
+  function mostrarDiag(x, titulo) {
+    faixaDiag('<b class="t">⚠ ' + esc(titulo) + '</b> Os arquivos continuam sendo baixados no PC.' +
+      '<span class="acoes"><button type="button" class="mini" data-a="mais">Como resolver</button><button type="button" class="mini" data-a="testar">Testar o Drive de novo</button></span>' +
+      '<div class="mais" hidden>' + x.html + '</div>', x.tipo === 'pasta' || x.tipo === 'versao');
+  }
+  function testarDrive(manual) {
+    if (!temAppsScript() || ehTeste()) return;
+    var g = google.script.run, temVer = false;
+    try { temVer = typeof g.verificarDrive === 'function'; } catch (e) { }
+    var p = temVer ? chamarServidor('verificarDrive', [FERRAMENTA()], 30000) : chamarServidor('pastaDestinoUrl', [FERRAMENTA(), 'teste.png'], 30000);
+    p.then(function (r) {
+      var sem = r && r.pastas ? r.pastas.filter(function (x) { return /^(VIEW|COMMENT|NONE)$/.test(x.acesso); }) : [];
+      if (sem.length) {
+        faixaDiag('<b class="t">⚠ Sua conta (' + esc(r.email || '') + ') não pode salvar em ' + (sem.length === 1 ? 'uma pasta' : sem.length + ' pastas') + ' do Drive:</b> ' +
+          sem.map(function (x) { return '<a href="https://drive.google.com/drive/folders/' + esc(x.id) + '" target="_blank" rel="noopener">' + esc(x.nome) + '</a> (' + (x.acesso === 'VIEW' || x.acesso === 'COMMENT' ? 'só leitura' : 'sem acesso') + ')'; }).join(', ') +
+          '. Os arquivos dessas pastas serão salvos só no PC. Peça acesso de <b>Editor</b> a quem administra as pastas.' +
+          '<span class="acoes"><button type="button" class="mini" data-a="testar">Testar o Drive de novo</button></span>', true);
+      } else if (diag && (manual || falhas)) {
+        faixaDiag('<b class="t">✓ O Drive respondeu normalmente neste navegador.</b>', false);
+        diag.style.background = '#e7f6ec'; diag.style.color = '#0b4a26'; diag.style.borderBottomColor = '#2f9e44';
+        setTimeout(function () { if (diag) { diag.remove(); diag = null; } }, 6000);
+        falhas = 0;
+      }
+    }, function (e) {
+      if (e && e.semFuncao && !temVer) return;   // implantação antiga sem pastaDestinoUrl: sem teste
+      mostrarDiag(explicarErro(e, 'teste.png'), 'O Drive não está respondendo neste navegador (' + NOME_NAV[NAV] + ').');
+    });
+  }
   function faixaTeste() {
     if (window.__SEM_FAIXA_TESTE || document.getElementById('smTeste')) return;
     if (!ehTeste()) return;
@@ -772,6 +994,8 @@
   }
   function iniciar() {
     faixaTeste();
+    avisoNavegador();
+    setTimeout(function () { try { if (!navegadorSemSuporte()) testarDrive(false); } catch (e) { } }, 2500);
     carregarTutorial();
     carregarCabecalho();
     botaoPrevia(); [1500, 4000].forEach(function (t) { setTimeout(botaoPrevia, t); });

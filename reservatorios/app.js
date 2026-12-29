@@ -1,5 +1,7 @@
 /*
- * Reservatórios e Tendência v0.17 — código da ferramenta (SIMGE/IGAM)
+ * Reservatórios e Tendência v0.20 — código da ferramenta (SIMGE/IGAM)
+ * v0.20 (15/12/2026): trocar a Fonte busca os dados na hora e todos os textos (botão, títulos, tabela, créditos, "Modelo … · ciclo",
+ *   nomes dos arquivos) seguem o modelo dos dados que estão NO MAPA, não o GFS fixo.
  * v0.19 (19/11/2026, pacote para o oficial): aba Barragens (reservatorios/barragens*.js, nível ANM/SIGBM, gatilho do Manual 4.6);
  *   mapas suaves e isolinhas (a cada 50 mm, nas faixas ou as duas; assets/isolinhas.js); paleta Amarelo → índigo e legenda de
  *   12 faixas fixas; aviso de chuva acima de 200 mm por aba com legenda detalhada até 500 mm.
@@ -127,7 +129,7 @@ function faixasEscolhidas(){ return '12'; }
 function atualizarChip(){
   const ch=document.getElementById('legendaChip'); if(!ch) return;
   const gfs=typeof fonteDados!=='function'||fonteDados()==='gfs', aba=(document.querySelector('.tab.active')||{dataset:{}}).dataset.tab, t=EXT_ABA[aba]||0;
-  ch.textContent=!gfs?'Legenda: 15 faixas (imagens do CPC)':aba==='barr'?'Legenda: escala própria da aba Barragens':t?`Legenda desta aba: ${escalaGfs(t).labels.length} faixas (até > ${fmtMm(t)} mm)`:'Legenda: 12 faixas (até > 200 mm)';
+  ch.textContent=aba==='barr'?'A aba Barragens não usa esta Fonte: sempre GFS':!gfs?'Legenda: 15 faixas (imagens do CPC)':t?`Legenda desta aba: ${escalaGfs(t).labels.length} faixas (até > ${fmtMm(t)} mm)`:'Legenda: 12 faixas (até > 200 mm)';
   ch.classList.toggle('ext',!!(gfs&&t&&aba!=='barr'));
 }
 // com as imagens do CPC a classe vem da cor da imagem (15 faixas), então só o GFS usa a escala de 12 faixas (+ extensão)
@@ -139,8 +141,8 @@ function aplicarEscala(){
 function classeMm(v){ let c=0; while(c<GFS_LIMITES.length && v>=GFS_LIMITES[c]) c++; return c; }
 // interpolação bilinear na grade 0,25° (lat do norte para o sul, lon do oeste para o leste)
 function gfsValor(g,lon,lat){
-  const la=g.lat, lo=g.lon, d=0.25;
-  let fx=(lon-lo[0])/d, fy=(la[0]-lat)/d;
+  const la=g.lat, lo=g.lon, d=Math.abs(lo[1]-lo[0])||0.25, dy=Math.abs(la[1]-la[0])||d;   // 04/12/2026: qualquer passo (modelos em teste)
+  let fx=(lon-lo[0])/d, fy=(la[0]-lat)/dy;
   fx=Math.max(0,Math.min(lo.length-1.000001,fx)); fy=Math.max(0,Math.min(la.length-1.000001,fy));
   const x=Math.floor(fx), y=Math.floor(fy), tx=fx-x, ty=fy-y, m=g.mm;
   return (m[y][x]*(1-tx)+m[y][x+1]*tx)*(1-ty)+(m[y+1][x]*(1-tx)+m[y+1][x+1]*tx)*ty;
@@ -150,7 +152,7 @@ function procFromGfs(src){
   const W={A:0.05,E:-0.05,C:-52.0,F:-13.5}, gridW=Math.round((-38.9-W.C)/W.A)+1, gridH=Math.round((W.F-(-24.0))/-W.E)+1;
   const classGrid=new Uint8Array(gridW*gridH);
   for(let y=0;y<gridH;y++) for(let x=0;x<gridW;x++) classGrid[y*gridW+x]=classeMm(gfsValor(src.gfs,W.C+W.A*x,W.F+W.E*y));
-  return {classGrid,gridW,gridH,correctedCount:0,wld:W,gfs:src.gfs,fonte:'gfs'};
+  return {classGrid,gridW,gridH,correctedCount:0,wld:W,gfs:src.gfs,fonte:'gfs',modelo:src.modelo||'gfs'};
 }
 function buildClassGrid(source){ if(source&&source.gfs) return procFromGfs(source); const sourceImage=source.image; let classGrid,gridW,gridH,correctedCount=0,unknown=0; if(source.indices && source.indicesW===sourceImage.naturalWidth && source.indicesH===sourceImage.naturalHeight){ gridW=source.indicesW; gridH=source.indicesH; classGrid=new Uint8Array(gridW*gridH); const blacks=[]; for(let p=0;p<source.indices.length;p++){ const idx=source.indices[p]; const q=qgisClassFromIndex(idx); classGrid[p]=q; if(q===255) blacks.push(p); } for(const p of blacks){ const x=p%gridW,y=(p/gridW)|0; let found=-1; for(let rad=1;rad<=4&&found<0;rad++){ for(let yy=Math.max(0,y-rad);yy<=Math.min(gridH-1,y+rad)&&found<0;yy++) for(let xx=Math.max(0,x-rad);xx<=Math.min(gridW-1,x+rad);xx++){ const q=classGrid[yy*gridW+xx]; if(q!==255){ found=q; break; } } } classGrid[p]=found>=0?found:0; correctedCount++; } } else { gridW=sourceImage.naturalWidth; gridH=sourceImage.naturalHeight; classGrid=new Uint8Array(gridW*gridH); const cv=document.createElement('canvas'); cv.width=gridW; cv.height=gridH; const cc=cv.getContext('2d',{willReadFrequently:true}); cc.drawImage(sourceImage,0,0); const pix=cc.getImageData(0,0,gridW,gridH).data; for(let p=0,pi=0;p<classGrid.length;p++,pi+=4){ const r=pix[pi],g=pix[pi+1],b=pix[pi+2]; let idx=paletteIndexExact(r,g,b); if(idx<0){ idx=nearestKnownPaletteIndex(r,g,b); unknown++; } let q=qgisClassFromIndex(idx); classGrid[p]=q; if(q===255) correctedCount++; } for(let p=0;p<classGrid.length;p++) if(classGrid[p]===255){ const x=p%gridW,y=(p/gridW)|0; let found=-1; for(let rad=1;rad<=4&&found<0;rad++){ for(let yy=Math.max(0,y-rad);yy<=Math.min(gridH-1,y+rad)&&found<0;yy++) for(let xx=Math.max(0,x-rad);xx<=Math.min(gridW-1,x+rad);xx++){ const q=classGrid[yy*gridW+xx]; if(q!==255){ found=q; break; } } } classGrid[p]=found>=0?found:0; } } return {classGrid,gridW,gridH,correctedCount,unknown,sourceMode:source.mode,sourceImage}; }
 function sampleClass(proc,lon,lat){ if(proc.gfs) return classeMm(gfsValor(proc.gfs,lon,lat)); const col=(lon-WLD.C)/WLD.A; const row=(lat-WLD.F)/WLD.E; const x=Math.round(col), y=Math.round(row); if(x<0||x>=proc.gridW||y<0||y>=proc.gridH) return 0; const v=proc.classGrid[y*proc.gridW+x]; return v<15?v:0; }
@@ -261,7 +263,7 @@ function isoGfs(g,cidades){
 }
 function mapaOp(proc,cfg){
   const ano=(cfg.ano||String(new Date().getFullYear()));
-  const fonte=proc&&proc.fonte==='gfs'?'GFS/NCEP/NOAA':'CPC/NCEP/NOAA';
+  const fonte=proc&&proc.fonte==='gfs'?((MODELOS_RES[proc.modelo]||MODELOS_RES.gfs).credito):'CPC/NCEP/NOAA';
   const op={
     titulo:cfg.titulo||'Total Previsto de Precipitação',
     textoValidade:cfg.subtitulo||'',
@@ -318,7 +320,7 @@ function cycleTag(selId){ return (document.getElementById(selId)?.value || '00Z'
 
 const APP={cmp:null, reserv:{source:null,proc:null,rows:[]}, weekly:{w1:null,w2:null,p1:null,p2:null,proc1:null,proc2:null}, accum:{a24:null,a72:null,a120:null,p24:null,p72:null,p120:null}};
 async function handleFileInput(inputId, sectionKey, field, previewId, statusId){ const file=document.getElementById(inputId).files[0]; if(!file) return; try{ const src=await sourceFromFile(file, previewId); APP[sectionKey][field]=src; setStatus(statusId,`Arquivo <strong>${src.fileName}</strong> carregado por <strong>${src.mode}</strong>.`); }catch(err){ setStatus(statusId,`Erro ao carregar arquivo: ${err.message}`); } }
-async function generateReserv(){ usarEscalaAba('reserv'); if(!APP.reserv.source){ setStatus('resStatus','Selecione a imagem do CPC.'); return; } APP.reserv.proc=buildClassGrid(APP.reserv.source); document.getElementById('resGridKpi').textContent=`${APP.reserv.proc.correctedCount.toLocaleString('pt-BR')} px corrigidos`; document.getElementById('resInputKpi').textContent=`GFS Week 1 · ${document.getElementById('resCycle').value}`; const ds=fmtDate(document.getElementById('resStart').value), de=fmtDate(document.getElementById('resEnd').value); document.getElementById('resPeriodKpi').textContent=`${ds} a ${de}`; APP.reserv.rows=await renderProcessedMap(document.getElementById('resCanvas'), APP.reserv.proc, {titulo:'Total Previsto de Precipitação - '+periodoMapa('resStart','resEnd'), subtitulo:`Modelo GFS · ciclo ${document.getElementById('resCycle').value}`, ano:anoDe('resStart'), showCities:document.getElementById('resShowCities').checked, showReservoirs:document.getElementById('resShowReserv').checked, collectReservoirRows:true}); cabecalhoTabelaRes(APP.reserv.proc); const cmp=APP.cmp&&APP.cmp.proc; document.getElementById('resTableBody').innerHTML=APP.reserv.rows.map((r,i)=>`<tr><td>${r[0]}</td><td><strong>${r[1]}</strong></td><td>${r[2]}</td>${r.length>3?`<td>${r[3]}</td>`:''}${APP.reserv.proc.gfs&&cmp?`<td class="cmpCpc">${ESCALAS[15].labels[sampleClass(cmp,RESERVOIRS[i][2],RESERVOIRS[i][3])]}</td>`:''}</tr>`).join(''); document.getElementById('resPng').disabled=false; document.getElementById('resCsv').disabled=false; setStatus('resStatus','<strong>Mapa gerado.</strong> Confira a prévia e use o botão OPÇÕES DE SALVAMENTO (canto superior direito).'); }
+async function generateReserv(){ usarEscalaAba('reserv'); if(!APP.reserv.source){ setStatus('resStatus','Selecione a imagem do CPC.'); return; } APP.reserv.proc=buildClassGrid(APP.reserv.source); document.getElementById('resGridKpi').textContent=`${APP.reserv.proc.correctedCount.toLocaleString('pt-BR')} px corrigidos`; textosModelo(); const ds=fmtDate(document.getElementById('resStart').value), de=fmtDate(document.getElementById('resEnd').value); document.getElementById('resPeriodKpi').textContent=`${ds} a ${de}`; APP.reserv.rows=await renderProcessedMap(document.getElementById('resCanvas'), APP.reserv.proc, {titulo:'Total Previsto de Precipitação - '+periodoMapa('resStart','resEnd'), subtitulo:`${subModelo(APP.reserv.proc)} · ciclo ${document.getElementById('resCycle').value}`, ano:anoDe('resStart'), showCities:document.getElementById('resShowCities').checked, showReservoirs:document.getElementById('resShowReserv').checked, collectReservoirRows:true}); cabecalhoTabelaRes(APP.reserv.proc); const cmp=APP.cmp&&APP.cmp.proc; document.getElementById('resTableBody').innerHTML=APP.reserv.rows.map((r,i)=>`<tr><td>${r[0]}</td><td><strong>${r[1]}</strong></td><td>${r[2]}</td>${r.length>3?`<td>${r[3]}</td>`:''}${APP.reserv.proc.gfs&&cmp?`<td class="cmpCpc">${ESCALAS[15].labels[sampleClass(cmp,RESERVOIRS[i][2],RESERVOIRS[i][3])]}</td>`:''}</tr>`).join(''); document.getElementById('resPng').disabled=false; document.getElementById('resCsv').disabled=false; setStatus('resStatus','<strong>Mapa gerado.</strong> Confira a prévia e use o botão OPÇÕES DE SALVAMENTO (canto superior direito).'); }
 
 function pointInRing(lon,lat,ring){ let inside=false; for(let i=0,j=ring.length-1;i<ring.length;j=i++){ const xi=ring[i][0], yi=ring[i][1], xj=ring[j][0], yj=ring[j][1]; const hit=((yi>lat)!=(yj>lat)) && (lon < (xj-xi)*(lat-yi)/((yj-yi)||1e-12)+xi); if(hit) inside=!inside; } return inside; }
 function pointInGeom(lon,lat,g){
@@ -347,30 +349,44 @@ function mesoStats(proc){
 function renderMesoStats(proc, bodyId){ const stats=mesoStats(proc); document.getElementById(bodyId).innerHTML=stats.map(s=>`<tr><td><strong>${s.name}</strong></td><td>${CLASS_LABELS[s.mode]}</td><td>${CLASS_LABELS[s.maxCls]}</td></tr>`).join(''); return stats; }
 function rainiestNames(stats){ if(!stats.length) return '—'; const best=stats[0].mode; const chosen=stats.filter(s=>s.mode===best).slice(0,5).map(s=>s.name); return `${chosen.join(', ')} (${CLASS_LABELS[best]} predominante)`; }
 
-async function generateWeekly(){ usarEscalaAba('weekly'); if(!APP.weekly.w1 || !APP.weekly.w2){ setStatus('wkStatus','Carregue as imagens Week 1 e Week 2 do CPC.'); return; } const ds1=fmtDate(document.getElementById('wk1Start').value), de1=fmtDate(document.getElementById('wk1End').value), ds2=fmtDate(document.getElementById('wk2Start').value), de2=fmtDate(document.getElementById('wk2End').value); APP.weekly.proc1=buildClassGrid(APP.weekly.w1); APP.weekly.proc2=buildClassGrid(APP.weekly.w2); await renderProcessedMap(document.getElementById('wk1Canvas'), APP.weekly.proc1, {titulo:'Total Previsto de Precipitação - '+periodoMapa('wk1Start','wk1End'), subtitulo:`Modelo GFS · ciclo ${document.getElementById('wkCycle').value}`, ano:anoDe('wk1Start'), showCities:true, showReservoirs:false, collectReservoirRows:false}); await renderProcessedMap(document.getElementById('wk2Canvas'), APP.weekly.proc2, {titulo:'Total Previsto de Precipitação - '+periodoMapa('wk2Start','wk2End'), subtitulo:`Modelo GFS · ciclo ${document.getElementById('wkCycle').value}`, ano:anoDe('wk2Start'), showCities:true, showReservoirs:false, collectReservoirRows:false}); document.getElementById('wk1Png').disabled=false; document.getElementById('wk2Png').disabled=false; const m1=renderMesoStats(APP.weekly.proc1,'mesoW1Body'); const m2=renderMesoStats(APP.weekly.proc2,'mesoW2Body'); document.getElementById('mesoRainSummary').innerHTML=`<strong>Mesorregiões com maiores faixas predominantes:</strong><br>Week 1: ${rainiestNames(m1)}<br>Week 2: ${rainiestNames(m2)}<br><span class="small">A tabela usa a faixa predominante dentro de cada mesorregião e mostra também a maior faixa local encontrada.</span>`; setStatus('wkStatus','<strong>Week 1 e Week 2 geradas.</strong> As faixas por mesorregião foram calculadas automaticamente abaixo.'); }
-async function generateAccum(){ usarEscalaAba('accum'); const cfgs=[['a24','24 h'],['a72','3 dias'],['a120','5 dias']]; let any=false; for(const [field,label] of cfgs){ const src=APP.accum[field]; if(!src) continue; any=true; const proc=buildClassGrid(src); APP.accum['p'+field.slice(1)] = proc; const ds=fmtDate(document.getElementById(field+'Start').value), de=fmtDate(document.getElementById(field+'End').value); await renderProcessedMap(document.getElementById(field+'Canvas'), proc, {titulo:`Total Previsto de Precipitação em ${label}`+((ds&&de)?' - '+periodoMapa(field+'Start',field+'End'):''), subtitulo:`Modelo GFS · ciclo ${document.getElementById('accCycle').value}`, ano:anoDe(field+'Start'), showCities:true, showReservoirs:false, collectReservoirRows:false}); document.getElementById(field+'Png').disabled=false; } if(!any){ setStatus('accStatus','Carregue pelo menos uma imagem do CPC (24h, 3 dias ou 5 dias).'); return; } setStatus('accStatus','<strong>Mapas gerados.</strong> Esta base já fica pronta para o geoprocessamento ajustar depois os detalhes finais dos produtos diários.'); }
+async function generateWeekly(){ usarEscalaAba('weekly'); if(!APP.weekly.w1){ setStatus('wkStatus','Carregue as imagens Week 1 e Week 2 do CPC.'); return; }
+  // 04/12/2026: MONAN e WRF (em teste) não chegam à Week 2: gera só a Week 1 e avisa
+  const tem2=!!APP.weekly.w2;
+  const ds1=fmtDate(document.getElementById('wk1Start').value), de1=fmtDate(document.getElementById('wk1End').value), ds2=fmtDate(document.getElementById('wk2Start').value), de2=fmtDate(document.getElementById('wk2End').value);
+  APP.weekly.proc1=buildClassGrid(APP.weekly.w1); APP.weekly.proc2=tem2?buildClassGrid(APP.weekly.w2):null;
+  await renderProcessedMap(document.getElementById('wk1Canvas'), APP.weekly.proc1, {titulo:'Total Previsto de Precipitação - '+periodoMapa('wk1Start','wk1End'), subtitulo:`${subModelo(APP.weekly.proc1)} · ciclo ${document.getElementById('wkCycle').value}`, ano:anoDe('wk1Start'), showCities:true, showReservoirs:false, collectReservoirRows:false});
+  if(tem2) await renderProcessedMap(document.getElementById('wk2Canvas'), APP.weekly.proc2, {titulo:'Total Previsto de Precipitação - '+periodoMapa('wk2Start','wk2End'), subtitulo:`${subModelo(APP.weekly.proc2)} · ciclo ${document.getElementById('wkCycle').value}`, ano:anoDe('wk2Start'), showCities:true, showReservoirs:false, collectReservoirRows:false});
+  else { MAP_OPS.wk2Canvas=null; const cv=document.getElementById('wk2Canvas');   // sem Week 2: não deixa guardado o mapa do modelo anterior
+   if(cv) cv.innerHTML='<div class="status" style="margin:20px">Week 2 indisponível neste modelo (ele não vai até 14 dias).</div>'; }
+  document.getElementById('wk1Png').disabled=false; document.getElementById('wk2Png').disabled=!tem2;
+  const m1=renderMesoStats(APP.weekly.proc1,'mesoW1Body'); const m2=tem2?renderMesoStats(APP.weekly.proc2,'mesoW2Body'):null;
+  APP.weekly.m1=m1; APP.weekly.m2=m2; APP.weekly.labels=CLASS_LABELS.slice();   // 14/12/2026: para o texto do Relatório (PDF)
+  if(!tem2){ const b2=document.getElementById('mesoW2Body'); if(b2) b2.innerHTML='<tr><td colspan="9" class="small">Week 2 indisponível neste modelo.</td></tr>'; }
+  document.getElementById('mesoRainSummary').innerHTML=`<strong>Mesorregiões com maiores faixas predominantes:</strong><br>Week 1: ${rainiestNames(m1)}<br>Week 2: ${m2?rainiestNames(m2):'indisponível neste modelo'}<br><span class="small">A tabela usa a faixa predominante dentro de cada mesorregião e mostra também a maior faixa local encontrada.</span>`;
+  setStatus('wkStatus',tem2?'<strong>Week 1 e Week 2 geradas.</strong> As faixas por mesorregião foram calculadas automaticamente abaixo.':'<strong>Week 1 gerada.</strong> <span class="warn">Este modelo não chega à Week 2.</span>'); }
+async function generateAccum(){ usarEscalaAba('accum'); const cfgs=[['a24','24 h'],['a72','3 dias'],['a120','5 dias']]; let any=false; for(const [field,label] of cfgs){ const src=APP.accum[field]; if(!src) continue; any=true; const proc=buildClassGrid(src); APP.accum['p'+field.slice(1)] = proc; const ds=fmtDate(document.getElementById(field+'Start').value), de=fmtDate(document.getElementById(field+'End').value); await renderProcessedMap(document.getElementById(field+'Canvas'), proc, {titulo:`Total Previsto de Precipitação em ${label}`+((ds&&de)?' - '+periodoMapa(field+'Start',field+'End'):''), subtitulo:`${subModelo(proc)} · ciclo ${document.getElementById('accCycle').value}`, ano:anoDe(field+'Start'), showCities:true, showReservoirs:false, collectReservoirRows:false}); document.getElementById(field+'Png').disabled=false; } if(!any){ setStatus('accStatus','Carregue pelo menos uma imagem do CPC (24h, 3 dias ou 5 dias).'); return; } setStatus('accStatus','<strong>Mapas gerados.</strong> Esta base já fica pronta para o geoprocessamento ajustar depois os detalhes finais dos produtos diários.'); }
 ['resFile'].forEach(id=>document.getElementById(id).addEventListener('change',()=>handleFileInput(id,'reserv','source','resPreview','resStatus')));
 document.getElementById('resGenerate').addEventListener('click',generateReserv);
 // v0.16: cabeçalho da tabela conforme a fonte (o HTML da página não muda)
 function cabecalhoTabelaRes(proc){
   const tr=document.getElementById('resTableBody')?.closest('table')?.querySelector('thead tr'); if(!tr) return;
-  const cols=['Reservatório','Sigla','Precipitação (mm)'].concat(proc&&proc.gfs?['GFS (mm)']:[]).concat(proc&&proc.gfs&&APP.cmp&&APP.cmp.proc?['Imagem CPC (comparação)']:[]);
+  const cols=['Reservatório','Sigla','Precipitação (mm)'].concat(proc&&proc.gfs?[nomeCurto(proc)+' (mm)']:[]).concat(proc&&proc.gfs&&APP.cmp&&APP.cmp.proc?['Imagem CPC (comparação)']:[]);
   tr.innerHTML=cols.map(c=>`<th>${c}</th>`).join('');
 }
-document.getElementById('resPng').addEventListener('click',()=>downloadCanvas('resCanvas',nomeArq(APP.reserv.proc&&APP.reserv.proc.gfs?'Reservatorios_GFS':'Reservatorios_CPC','resCycle','resStart','resEnd','png')));
-document.getElementById('resCsv').addEventListener('click',()=>downloadCsvRows([['Reservatórios','Abreviação','Precipitação (mm)'].concat(APP.reserv.rows[0]&&APP.reserv.rows[0].length>3?['Valor GFS (mm)']:[]),...APP.reserv.rows],nomeArq(APP.reserv.proc&&APP.reserv.proc.gfs?'Tabela_Reservatorios_GFS':'Tabela_Reservatorios_CPC','resCycle','resStart','resEnd','csv')));
+document.getElementById('resPng').addEventListener('click',()=>downloadCanvas('resCanvas',nomeArq('Reservatorios_'+tagArq(APP.reserv.proc),'resCycle','resStart','resEnd','png')));
+document.getElementById('resCsv').addEventListener('click',()=>downloadCsvRows([['Reservatórios','Abreviação','Precipitação (mm)'].concat(APP.reserv.rows[0]&&APP.reserv.rows[0].length>3?['Valor '+nomeCurto(APP.reserv.proc)+' (mm)']:[]),...APP.reserv.rows],nomeArq('Tabela_Reservatorios_'+tagArq(APP.reserv.proc),'resCycle','resStart','resEnd','csv')));
 document.getElementById('resStart').addEventListener('change',()=>document.getElementById('resPeriodKpi').textContent=`${fmtDate(document.getElementById('resStart').value)} a ${fmtDate(document.getElementById('resEnd').value)}`);
 document.getElementById('resEnd').addEventListener('change',()=>document.getElementById('resPeriodKpi').textContent=`${fmtDate(document.getElementById('resStart').value)} a ${fmtDate(document.getElementById('resEnd').value)}`);
-document.getElementById('resCycle').addEventListener('change',()=>{ document.getElementById('resInputKpi').textContent=`GFS Week 1 · ${document.getElementById('resCycle').value}`; });
+document.getElementById('resCycle').addEventListener('change',()=>textosModelo());
 ['wk1File','wk2File','prob1File','prob2File'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{ const map={wk1File:['weekly','w1','wk1Preview'],wk2File:['weekly','w2','wk2Preview'],prob1File:['weekly','p1','prob1Preview'],prob2File:['weekly','p2','prob2Preview']}[id]; handleFileInput(id,map[0],map[1],map[2],'wkStatus'); }));
 document.getElementById('wkGenerate').addEventListener('click',generateWeekly);
-document.getElementById('wk1Png').addEventListener('click',()=>downloadCanvas('wk1Canvas',nomeArq('Tendencia_Week1','wkCycle','wk1Start','wk1End','png')));
-document.getElementById('wk2Png').addEventListener('click',()=>downloadCanvas('wk2Canvas',nomeArq('Tendencia_Week2','wkCycle','wk2Start','wk2End','png')));
+document.getElementById('wk1Png').addEventListener('click',()=>downloadCanvas('wk1Canvas',nomeArq('Tendencia_Week1'+tagTend(APP.weekly.proc1),'wkCycle','wk1Start','wk1End','png')));
+document.getElementById('wk2Png').addEventListener('click',()=>downloadCanvas('wk2Canvas',nomeArq('Tendencia_Week2'+tagTend(APP.weekly.proc2),'wkCycle','wk2Start','wk2End','png')));
 ['a24File','a72File','a120File'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{ const map={a24File:['accum','a24','a24Preview'],a72File:['accum','a72','a72Preview'],a120File:['accum','a120','a120Preview']}[id]; handleFileInput(id,map[0],map[1],map[2],'accStatus'); }));
 document.getElementById('accGenerate').addEventListener('click',generateAccum);
-document.getElementById('a24Png').addEventListener('click',()=>downloadCanvas('a24Canvas',nomeArq(APP.accum.p24&&APP.accum.p24.gfs?'GFS_24h':'CPC_24h','accCycle','a24Start','a24End','png')));
-document.getElementById('a72Png').addEventListener('click',()=>downloadCanvas('a72Canvas',nomeArq(APP.accum.p72&&APP.accum.p72.gfs?'GFS_3dias':'CPC_3dias','accCycle','a72Start','a72End','png')));
-document.getElementById('a120Png').addEventListener('click',()=>downloadCanvas('a120Canvas',nomeArq(APP.accum.p120&&APP.accum.p120.gfs?'GFS_5dias':'CPC_5dias','accCycle','a120Start','a120End','png')));
+document.getElementById('a24Png').addEventListener('click',()=>downloadCanvas('a24Canvas',nomeArq(tagArq(APP.accum.p24)+'_24h','accCycle','a24Start','a24End','png')));
+document.getElementById('a72Png').addEventListener('click',()=>downloadCanvas('a72Canvas',nomeArq(tagArq(APP.accum.p72)+'_3dias','accCycle','a72Start','a72End','png')));
+document.getElementById('a120Png').addEventListener('click',()=>downloadCanvas('a120Canvas',nomeArq(tagArq(APP.accum.p120)+'_5dias','accCycle','a120Start','a120End','png')));
 
 const CPC_DIR=(window.BASE_DADOS||'../')+'reservatorios/cpc/';  // funciona no GitHub Pages (BASE '../') e no Apps Script (BASE absoluta)
 const CPC_ITENS=[['week1','reserv','source','resPreview'],['week1','weekly','w1','wk1Preview'],['week2','weekly','w2','wk2Preview'],['prob100_week1','weekly','p1','prob1Preview'],['prob100_week2','weekly','p2','prob2Preview'],['24h','accum','a24','a24Preview'],['day3','accum','a72','a72Preview'],['day5','accum','a120','a120Preview']];
@@ -388,15 +404,62 @@ function fmtDataHora(iso){ if(!iso) return '—'; const d=new Date(iso); if(isNa
 /* ---- v0.16: fonte dos dados (GFS bruto x imagens do CPC) ---- */
 const GFS_DIR=(window.BASE_DADOS||'../')+'reservatorios/gfs/';
 const GFS_ITENS=[['week1','reserv','source','resPreview'],['week1','weekly','w1','wk1Preview'],['week2','weekly','w2','wk2Preview'],['24h','accum','a24','a24Preview'],['day3','accum','a72','a72Preview'],['day5','accum','a120','a120Preview']];
-function fonteDados(){ const el=document.getElementById('fonteDados'); return el?el.value:'gfs'; }   // v0.18.2: GFS é o padrão
+function fonteDados(){ const el=document.getElementById('fonteDados'); return el&&el.value==='cpc'?'cpc':'gfs'; }   // v0.18.2: GFS é o padrão; 'gfs' = dado bruto de modelo (GFS ou um dos modelos em teste)
+/* 04/12/2026 (EM TESTE): outros modelos, no mesmo formato do gfs.json (reservatorios/modelos/<chave>.json, robô
+   dados-reservatorios-modelos.yml). Só a rodada 00Z. MONAN e WRF vão até a Week 1. */
+const MODELOS_RES={
+  gfs:{curto:'GFS', arq:'GFS', rotulo:'Dado bruto GFS (NOAA)', nome:'GFS 0,25°', credito:'GFS/NCEP/NOAA', sub:'Modelo GFS', res:'0,25° (~27 km)',
+    nota:'Modelo de referência da ferramenta (rodadas 00Z e 06Z).'},
+  ecmwf:{curto:'ECMWF 0,25°', arq:'ECMWF', rotulo:'ECMWF IFS 0,25° (teste)', nome:'ECMWF IFS 0,25°', credito:'ECMWF IFS 0,25° (dados abertos ECMWF, CC BY 4.0)', sub:'Modelo ECMWF IFS 0,25°', res:'0,25° (~27 km)',
+    nota:'Modelo global de referência mundial para médio prazo; mesma resolução do GFS, o que facilita comparar os dois. Vai até 15 dias (cobre a Week 2). Sai mais tarde que o GFS (~8–9 h depois das 00Z).'},
+  ecmwf01:{curto:'ECMWF 0,1°', arq:'ECMWF01', rotulo:'ECMWF IFS 0,1° (teste)', nome:'ECMWF IFS 0,1°', credito:'ECMWF IFS 0,1° (dados abertos ECMWF, CC BY 4.0)', sub:'Modelo ECMWF IFS 0,1°', res:'0,1° (~9 km)',
+    nota:'O mesmo IFS na resolução original (~9 km, aberta desde 20/10/2026): relevo e bordas das áreas mais detalhados. Mesma previsão do 0,25°; sai ~2 h depois dele.'},
+  aifs:{curto:'ECMWF AIFS', arq:'AIFS', rotulo:'ECMWF AIFS – IA (teste)', nome:'ECMWF AIFS 0,25° (IA)', credito:'ECMWF AIFS 0,25° (modelo de IA; dados abertos ECMWF, CC BY 4.0)', sub:'Modelo ECMWF AIFS (IA)', res:'0,25° (~27 km)',
+    nota:'Modelo de inteligência artificial operacional do ECMWF. Costuma acertar bem a posição dos sistemas, mas suaviza os extremos de chuva (máximos menores). Use como opinião independente, não sozinho.'},
+  monan:{curto:'MONAN', arq:'MONAN', rotulo:'MONAN 10 km (teste)', nome:'MONAN 10 km', credito:'MONAN 10 km/CPTEC/INPE', sub:'Modelo MONAN 10 km', res:'10 km',
+    nota:'Modelo do INPE, em operação desde set/2026: ainda pouco avaliado em Minas. Vai até 11 dias: sem a Week 2. Já mostrou máximos bem altos no litoral; acompanhe antes de confiar.'},
+  wrf:{curto:'WRF', arq:'WRF', rotulo:'WRF 7 km (teste)', nome:'WRF 7 km', credito:'WRF 7 km/CPTEC/INPE', sub:'Modelo WRF 7 km', res:'7 km',
+    nota:'Regional do CPTEC, alta resolução (bom para chuva de relevo e convecção). Vai até 7 dias: sem a Week 2. Usa o GFS nas bordas.'}
+};
+function modeloDados(){ const el=document.getElementById('fonteDados'), v=el?el.value:'gfs'; return MODELOS_RES[v]?v:'gfs'; }
+// 15/12/2026: os textos do mapa saem dos dados desenhados (proc.modelo / source.modelo), não do que está selecionado em "Fonte"
+function infoModelo(x){ return x&&x.gfs?(MODELOS_RES[x.modelo]||MODELOS_RES.gfs):null; }   // null = imagem do CPC ou nada carregado
+function subModelo(x){ const M=infoModelo(x); return M?M.sub:'Modelo GFS'; }                // as imagens do CPC são do GFS
+function nomeCurto(x){ const M=infoModelo(x); return M?M.curto:'GFS'; }
+function tagArq(x){ const M=infoModelo(x); return M?M.arq:'CPC'; }
+const tagTend=x=>x&&x.gfs&&x.modelo!=='gfs'?'_'+tagArq(x):'';   // Tendencia_Week1_… (GFS/CPC, como sempre) ou Tendencia_Week1_ECMWF_…
+// títulos e indicadores das abas conforme os dados carregados (o HTML da página não muda)
+function textosModelo(){
+  const s=APP.reserv.source, M=infoModelo(s), q=x=>document.querySelector(x), nome=M?M.curto:fonteDados()==='gfs'&&!s?MODELOS_RES[modeloDados()].curto:'CPC (GFS)';
+  const t=(sel,txt)=>{ const e=q(sel); if(e) e.textContent=txt; };
+  t('#reserv aside h2',`Reservatórios · ${nome} · Week 1`); t('#weekly aside h2',`Tendência semanal · ${nome} · Week 1 + Week 2`); t('#accum aside h2',`Acumulados · ${nome} · 24h / 3 dias / 5 dias`);
+  t('#resInputKpi',`${M?M.nome:nome} · Week 1 · ${document.getElementById('resCycle').value}`);
+}
+const MOD_DIR=(window.BASE_DADOS||'../')+'reservatorios/modelos/';
+async function carregarModelo(m){
+  const r=await fetch(`${MOD_DIR}${m}.json?t=${Date.now()}`,{cache:'no-store'});
+  if(!r.ok) throw new Error(`ainda não há dados do ${MODELOS_RES[m].nome} (o robô ainda não rodou para ele)`);
+  const j=await r.json(), ok=v=>typeof v==='number'&&isFinite(v);
+  if(!j||j.versao!==1||!j.grade||!Array.isArray(j.grade.lat)||!Array.isArray(j.grade.lon)) throw new Error('arquivo em formato inesperado');
+  const la=j.grade.lat, lo=j.grade.lon;
+  if(la.length<20||lo.length<20||la.length>400||lo.length>400||!la.every(ok)||!lo.every(ok)) throw new Error('grade inválida');
+  if(lo[0]>-51.6||lo[lo.length-1]<-39.4||la[0]<-14.0||la[la.length-1]>-23.4) throw new Error('a grade não cobre Minas Gerais');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(j.data_ciclo||'')||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/.test(j.rodada_utc||'')) throw new Error('data da rodada inválida');
+  for(const k of ['24h','day3','day5','week1','week2']){
+    const pr=j.produtos&&j.produtos[k]; if(!pr) continue;
+    const mm=pr.mm; if(!Array.isArray(mm)||mm.length!==la.length||!mm.every(l=>Array.isArray(l)&&l.length===lo.length&&l.every(v=>ok(v)&&v>=0&&v<=3000))) throw new Error(`produto ${k} inválido`);
+  }
+  if(!j.produtos['24h']||!j.produtos.week1) throw new Error('faltam os produtos principais');
+  return j;
+}
 function montarSeletorFonte(){
   const ctl=document.querySelector('.cpcCtl'); if(!ctl||document.getElementById('fonteDados')) return;
   const lab=document.createElement('label'); lab.htmlFor='fonteDados'; lab.style.margin='0'; lab.textContent='Fonte';
   const sel=document.createElement('select'); sel.id='fonteDados';
-  sel.innerHTML='<option value="gfs">Dado bruto GFS (NOAA)</option><option value="cpc">Imagens do CPC</option>';
+  sel.innerHTML=Object.keys(MODELOS_RES).map(k=>`<option value="${k}" title="${MODELOS_RES[k].nota.replace(/"/g,'&quot;')}">${MODELOS_RES[k].rotulo}</option>`).join('')+'<option value="cpc">Imagens do CPC</option>';
   let salvo='gfs'; try{ salvo=localStorage.getItem('reservFonte')||'gfs'; }catch(e){}   // v0.18.2: GFS por padrão; quem escolheu CPC continua com CPC
-  sel.value=salvo==='cpc'?'cpc':'gfs';
-  sel.addEventListener('change',()=>{ try{ localStorage.setItem('reservFonte',sel.value); }catch(e){} textoFonte(); });
+  sel.value=(salvo==='cpc'||MODELOS_RES[salvo])?salvo:'gfs';
+  sel.addEventListener('change',()=>{ try{ localStorage.setItem('reservFonte',sel.value); }catch(e){} textoFonte(); loadCpc(); });   // 15/12/2026: já busca os dados da fonte escolhida
   ctl.insertBefore(sel,ctl.firstChild); ctl.insertBefore(lab,sel);
   // 17/11/2026: seletores "Faixas" e "Cores" removidos: legenda de 12 faixas + paleta Amarelo → índigo fixas; a extensão
   // acima de 200 mm é oferecida pelo painel do gatilho (#gatilho200) quando o GFS tem chuva acima de 200 mm em Minas
@@ -422,14 +485,26 @@ function montarSeletorFonte(){
 function textoFonte(){
   const g=fonteDados()==='gfs', b=document.getElementById('cpcLoad'), h=document.querySelector('.cpcRow h2');
   if(!g) document.querySelectorAll('.gatilho').forEach(x=>x.hidden=true); else if(typeof renderGatilhos==='function') renderGatilhos();
-  ['mapaSuave','mapaIso','mapaIsoVal'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.disabled=!g||(id==='mapaIsoVal'&&!document.getElementById('mapaIso').checked); el.parentElement.title=g?'':'Só com o dado bruto do GFS (as imagens do CPC não têm o valor em mm)'; } });
+  ['mapaSuave','mapaIso','mapaIsoVal'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.disabled=!g||(id==='mapaIsoVal'&&!document.getElementById('mapaIso').checked); el.parentElement.title=g?'':'Só com o dado bruto de um modelo (as imagens do CPC não têm o valor em mm)'; } });
   const st=document.getElementById('mapaIsoTipo'); if(st) st.disabled=!g||!document.getElementById('mapaIso').checked;
   aplicarEscala();
-  if(b) b.textContent=g?'Buscar dados do GFS':'Buscar imagens do CPC';
-  if(h) h.textContent=g?'Dados do GFS (NOAA)':'Imagens do CPC';
-  const t=document.getElementById('resPreview')?.previousElementSibling; if(t&&t.classList.contains('prevTitle')) t.textContent=g?'Dado bruto GFS (0,25°)':'Imagem CPC original';
+  const M=MODELOS_RES[modeloDados()];
+  // 15/12/2026: os outros modelos só têm a rodada 00Z; ao voltar para o GFS/CPC, volta o ciclo de antes
+  const cic=document.getElementById('cpcCycle'), so00=g&&modeloDados()!=='gfs';
+  if(cic){ const o6=[...cic.options].find(o=>o.value==='06'); if(o6) o6.disabled=so00;
+    if(so00){ if(cic.dataset.antes===undefined) cic.dataset.antes=cic.value; cic.value='00'; }
+    else if(cic.dataset.antes!==undefined){ cic.value=cic.dataset.antes; delete cic.dataset.antes; } }
+  const av=document.querySelector('main > .notice');
+  if(av){ if(!av.dataset.cpc) av.dataset.cpc=av.innerHTML;
+    av.innerHTML=g?`<strong>Como usar:</strong> escolha a <strong>Fonte</strong> (o modelo) e a ferramenta busca os dados e gera todos os mapas. O nome do modelo vai nos créditos de cada mapa. Para outra rodada, troque o <strong>Ciclo</strong> e clique em <strong>${b?'Buscar dados do '+(modeloDados()==='gfs'?'GFS':M.nome):'Buscar dados'}</strong>.`:av.dataset.cpc; }
+  if(b) b.textContent=g?(modeloDados()==='gfs'?'Buscar dados do GFS':'Buscar dados do '+M.nome):'Buscar imagens do CPC';
+  if(h) h.textContent=g?(modeloDados()==='gfs'?'Dados do GFS (NOAA)':M.nome+' (teste)'):'Imagens do CPC';
+  const t=document.getElementById('resPreview')?.previousElementSibling; if(t&&t.classList.contains('prevTitle')) t.textContent=g?('Dado bruto '+M.nome):'Imagem CPC original';
+  let nota=document.getElementById('notaModelo');
+  if(!nota&&h){ nota=document.createElement('p'); nota.id='notaModelo'; nota.className='small'; nota.style.cssText='margin:6px 0 0;padding:6px 10px;border-left:3px solid #e0a100;background:rgba(224,161,0,.08);border-radius:4px'; const sb=document.querySelector('.cpcRow .small'); (sb||h).after(nota); }
+  if(nota){ nota.hidden=!(g&&modeloDados()!=='gfs'); nota.innerHTML=g&&modeloDados()!=='gfs'?`<strong>EM TESTE · ${M.nome} (${M.res}):</strong> ${M.nota} Só a rodada 00Z.`:''; }
   const sub=document.querySelector('.cpcRow .small'); if(sub){ if(!sub.dataset.cpc) sub.dataset.cpc=sub.textContent;
-    sub.textContent=g?'Carrega a chuva prevista do GFS (Week 1, Week 2, 24 h, 3 dias e 5 dias, em mm) do ciclo escolhido e gera todos os mapas. A probabilidade >100 mm continua vindo das imagens do CPC.':sub.dataset.cpc; }
+    sub.textContent=g?`Carrega a chuva prevista do ${M.nome} (Week 1, Week 2, 24 h, 3 dias e 5 dias, em mm) e gera todos os mapas. A probabilidade >100 mm continua vindo das imagens do CPC.`:sub.dataset.cpc; }
   ['resPreview','wk1Preview','wk2Preview','a24Preview','a72Preview','a120Preview'].forEach(id=>{ const im=document.getElementById(id); if(im) im.style.objectFit=g?'contain':''; });
 }
 // v0.17: troca a escala e, se os dados do GFS já foram carregados, refaz prévias e mapas
@@ -468,10 +543,10 @@ function validarGfs(j){
 }
 // prévia do dado bruto: cada célula de 0,25° pintada com a cor da faixa SIMGE + contorno das mesorregiões
 function previaGfs(g){
-  const k=6, W=g.lon.length*k, H=g.lat.length*k, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const d=Math.abs(g.lon[1]-g.lon[0])||0.25, k=Math.max(2,Math.round(6*d/0.25)), W=g.lon.length*k, H=g.lat.length*k, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
   const c=cv.getContext('2d');
   for(let y=0;y<g.lat.length;y++) for(let x=0;x<g.lon.length;x++){ c.fillStyle=hexRgb(CLASS_COLORS[classeMm(g.mm[y][x])]); c.fillRect(x*k,y*k,k,k); }
-  const px=(lon,lat)=>[(lon-g.lon[0]+0.125)/0.25*k,(g.lat[0]-lat+0.125)/0.25*k];
+  const px=(lon,lat)=>[(lon-g.lon[0]+d/2)/d*k,(g.lat[0]-lat+d/2)/d*k];
   c.strokeStyle='#333'; c.lineWidth=1;
   for(const f of MESO.features){ c.beginPath(); const rings=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates; rings.forEach(poly=>poly.forEach(ring=>ring.forEach((p,i)=>{ const [a,b]=px(p[0],p[1]); if(i===0)c.moveTo(a,b); else c.lineTo(a,b); }))); c.stroke(); }
   return cv.toDataURL('image/png');
@@ -482,6 +557,11 @@ async function carregarGfs(c){
   return validarGfs(await r.json());
 }
 async function loadCpc(){
+  const sel=document.getElementById('fonteDados'); if(sel) sel.disabled=true;   // uma busca de cada vez
+  try{ await buscarFonte(); }
+  finally{ if(sel) sel.disabled=false; textosModelo(); window.dispatchEvent(new Event('reservDados')); }
+}
+async function buscarFonte(){
   const c=document.getElementById('cpcCycle').value, btn=document.getElementById('cpcLoad');
   if(fonteDados()==='gfs') return loadGfs(c, btn);
   btn.disabled=true; setStatus('cpcStatus',`Buscando as imagens do ciclo <strong>${c}Z</strong>…`);
@@ -510,7 +590,6 @@ async function loadCpc(){
     const dataCiclo=(refCiclo.atualizado_no_cpc||refCiclo.baixado_em||'').slice(0,10);
     if(/^\d{4}-\d{2}-\d{2}$/.test(dataCiclo)) preencherDatas(dataCiclo);
     ['resCycle','wkCycle','accCycle'].forEach(id=>document.getElementById(id).value=`${c}Z`);
-    document.getElementById('resInputKpi').textContent=`GFS Week 1 · ${c}Z`;
     if(APP.reserv.source) await generateReserv();
     if(APP.weekly.w1 && APP.weekly.w2) await generateWeekly();
     if(APP.accum.a24 || APP.accum.a72 || APP.accum.a120) await generateAccum();
@@ -534,7 +613,7 @@ async function versaoCpc(){
     }catch(e){ info.push({c, cpc:'', baixado:'', n:0}); }
   }
   const recente=info.filter(i=>i.cpc).sort((a,b)=>a.cpc<b.cpc?1:-1)[0];
-  if(recente) document.getElementById('cpcCycle').value=recente.c;
+  if(recente){ const cic=document.getElementById('cpcCycle'); if(cic.dataset.antes!==undefined) cic.dataset.antes=recente.c; else cic.value=recente.c; }
   el.innerHTML='<strong>Versão do CPC disponível</strong>'+info.map(i=>{
     if(!i.cpc) return `<div>${i.c}Z: <span class="warn">ainda não baixado</span></div>`;
     const velha=(Date.now()-new Date(i.cpc).getTime())>36*3600*1000;
@@ -545,15 +624,19 @@ versaoCpc();
 // v0.16: GFS — carrega o JSON do ciclo, usa nos mapas e tabelas; as imagens do CPC entram só como apoio
 // (probabilidade >100 mm do GEFS e coluna de comparação na tabela dos reservatórios)
 async function loadGfs(c, btn){
-  btn.disabled=true; setStatus('cpcStatus',`Buscando os dados do GFS do ciclo <strong>${c}Z</strong>…`);
+  btn.disabled=true; setStatus('cpcStatus',`Buscando os dados do ${modeloDados()==='gfs'?'GFS':MODELOS_RES[modeloDados()].nome} do ciclo <strong>${modeloDados()==='gfs'?c:'00'}Z</strong>…`);
   try{
-    const j=await carregarGfs(c);
+    const mod=modeloDados(), M=MODELOS_RES[mod];
+    if(mod!=='gfs'&&c!=='00') setStatus('cpcStatus',`O ${M.nome} só tem a rodada 00Z: usando a 00Z…`);
+    const j=mod==='gfs'?await carregarGfs(c):await carregarModelo(mod);
+    if(mod!=='gfs') c='00';
     EXT_TOPO=0; Object.keys(EXT_ABA).forEach(k=>EXT_ABA[k]=0); APP.gatilho200=null; aplicarEscala();   // 17/11: cada rodada começa com a legenda padrão em todas as abas; o gatilho decide se oferece a extensão
     const g={lat:j.grade.lat, lon:j.grade.lon};
     const previas={};
     for(const [key,sec,field,prev] of GFS_ITENS){
+      if(!j.produtos[key]){ APP[sec][field]=null; const im=document.getElementById(prev); if(im) im.removeAttribute('src'); continue; }   // MONAN/WRF: sem Week 2
       const gk={...g, mm:j.produtos[key].mm};
-      APP[sec][field]={gfs:gk, fileName:`GFS ${c}Z ${j.data_ciclo} ${key}`, mode:'dado bruto do GFS'};
+      APP[sec][field]={gfs:gk, modelo:mod, fileName:`${M.nome} ${c}Z ${j.data_ciclo} ${key}`, mode:'dado bruto de '+M.nome};
       if(!previas[key]) previas[key]=previaGfs(gk);
       const im=document.getElementById(prev); if(im) im.src=previas[key];
     }
@@ -569,28 +652,28 @@ async function loadGfs(c, btn){
       }
       const w=(man.produtos||{}).week1, dataCpc=w&&(w.atualizado_no_cpc||'').slice(0,10);
       // só compara com a imagem do CPC da MESMA rodada (o CPC publica algumas horas depois do NOMADS)
-      if(w&&w.arquivo&&dataCpc===j.data_ciclo){
+      if(mod==='gfs'&&w&&w.arquivo&&dataCpc===j.data_ciclo){
         const rr=await fetch(`${CPC_DIR}${c}/${w.arquivo}?v=${(w.sha256||'').slice(0,12)}`);
         if(rr.ok){ const src=await sourceFromFile(new File([await rr.blob()],`CPC_${c}Z_${w.arquivo}`,{type:'image/gif'}),null); APP.cmp={proc:buildClassGrid(src), data:(w.atualizado_no_cpc||'').slice(0,10)}; }
       }
       const p1=(man.produtos||{}).prob100_week1, dp=p1&&(p1.atualizado_no_cpc||'').slice(0,10);
       apoio=`<li>Probabilidade &gt;100 mm (GEFS): imagens do CPC${dp?` de ${fmtDate(dp)}`:''}${dp&&dp!==j.data_ciclo?' <span class="warn">(rodada anterior; o CPC ainda não publicou a deste ciclo)</span>':''}.</li>`+
-        (APP.cmp?`<li>Coluna de comparação na tabela: imagem Week 1 do CPC da mesma rodada.</li>`:`<li>Comparação com a imagem do CPC omitida: a imagem disponível${dataCpc?` é de ${fmtDate(dataCpc)}`:' não tem data'}, outra rodada.</li>`);
+        (mod!=='gfs'?'':APP.cmp?`<li>Coluna de comparação na tabela: imagem Week 1 do CPC da mesma rodada.</li>`:`<li>Comparação com a imagem do CPC omitida: a imagem disponível${dataCpc?` é de ${fmtDate(dataCpc)}`:' não tem data'}, outra rodada.</li>`);
     }catch(e){ apoio='<li><span class="warn">Imagens do CPC indisponíveis:</span> sem a probabilidade &gt;100 mm e sem a comparação.</li>'; }
     preencherDatas(j.data_ciclo);
     ['resCycle','wkCycle','accCycle'].forEach(id=>document.getElementById(id).value=`${c}Z`);
     await generateReserv(); await generateWeekly(); await generateAccum();
     try{ avaliarGatilho200(j); }catch(e){ console.error('gatilho 200 mm',e); }
-    document.getElementById('resInputKpi').textContent=`GFS bruto Week 1 · ${c}Z`;
-    document.getElementById('resGridKpi').textContent='grade 0,25° (sem correção)';
+    document.getElementById('resGridKpi').textContent=`grade ${M.res} (sem correção)`;
     const idadeH=(Date.now()-new Date(j.rodada_utc.replace('Z',':00Z')).getTime())/3600000;
-    const mx=k=>Math.max(...j.produtos[k].mm.map(l=>Math.max(...l))).toFixed(1).replace('.',',');
-    setStatus('cpcStatus',`<strong>Dados do GFS do ciclo ${c}Z de ${fmtDate(j.data_ciclo)} carregados e mapas gerados.</strong> As datas dos períodos foram preenchidas a partir da data do ciclo; confira em cada aba antes de exportar.<ul class="cpcList">`+
-      `<li><strong>Origem:</strong> NOAA/NCEP, modelo GFS 0,25° (NOMADS), chuva acumulada em mm · ${j.arquivos.length} arquivos conferidos (sha256)</li>`+
+    const mx=k=>j.produtos[k]?Math.max(...j.produtos[k].mm.map(l=>Math.max(...l))).toFixed(1).replace('.',','):'—';
+    setStatus('cpcStatus',`<strong>Dados do ${mod==='gfs'?'GFS':M.nome+' (teste)'} do ciclo ${c}Z de ${fmtDate(j.data_ciclo)} carregados e mapas gerados.</strong> As datas dos períodos foram preenchidas a partir da data do ciclo; confira em cada aba antes de exportar.<ul class="cpcList">`+
+      (mod==='gfs'?`<li><strong>Origem:</strong> NOAA/NCEP, modelo GFS 0,25° (NOMADS), chuva acumulada em mm · ${j.arquivos.length} arquivos conferidos (sha256)</li>`
+        :`<li><strong>Origem (EM TESTE):</strong> ${String(j.fonte||M.nome).replace(/[<>&]/g,'')} · ${j.arquivos.length} horários conferidos (sha256)${j.produtos.week2?'':' · <span class="warn">sem a Week 2 (o modelo não vai até 14 dias)</span>'}</li><li><strong>Sobre o modelo:</strong> ${M.nota}</li>`)+
       `<li><strong>Rodada:</strong> ${fmtDate(j.data_ciclo)} ${c}Z (= ${fmtDataHora(j.rodada_utc.replace('Z',':00Z'))} em Brasília) · baixada e processada em ${fmtDataHora(j.baixado_em)}${idadeH>36?' <span class="warn">· atenção: rodada com mais de 36 h</span>':''}</li>`+
       `<li><strong>Máximos no recorte (MG e arredores):</strong> 24 h ${mx('24h')} mm · 3 dias ${mx('day3')} mm · 5 dias ${mx('day5')} mm · Week 1 ${mx('week1')} mm · Week 2 ${mx('week2')} mm</li>`+apoio+`</ul>`);
   }catch(err){
-    setStatus('cpcStatus',`<span class="warn">Não foi possível carregar os dados do GFS:</span> ${String(err.message||err).replace(/[<>&]/g,'')}. Troque a fonte para "Imagens do CPC" ou use o upload manual em cada aba.`);
+    setStatus('cpcStatus',`<span class="warn">Não foi possível carregar os dados do ${MODELOS_RES[modeloDados()].nome}:</span> ${String(err.message||err).replace(/[<>&]/g,'')}. Troque a fonte ou use o upload manual em cada aba.${infoModelo(APP.reserv.source)?` <strong>Os mapas na tela continuam com os dados do ${infoModelo(APP.reserv.source).nome}.</strong>`:''}`);
   }finally{ btn.disabled=false; }
 }
 /* ---- 17/11/2026: gatilho de chuva acima de 200 mm em Minas Gerais ----
@@ -627,7 +710,7 @@ const n1=v=>v.toFixed(1).replace('.',',');
 const listaE=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' e '+a[a.length-1];
 function avaliarGatilho200(j){
   const cel=mascaraMG(), areaMG=cel.reduce((s,c)=>s+c[2],0), grade={lat:j.grade.lat, lon:j.grade.lon};
-  const linhas=GAT_PRODUTOS.map(([k,nome])=>{
+  const linhas=GAT_PRODUTOS.filter(([k])=>j.produtos[k]).map(([k,nome])=>{
     const g={...grade, mm:j.produtos[k].mm}; let mx=-1, lmx=null, a200=0, a250=0, a300=0;
     for(const c of cel){ const v=gfsValor(g,c[0],c[1]); if(v>mx){ mx=v; lmx=c; } if(v>=GATILHO_MM){ a200+=c[2]; if(v>=250) a250+=c[2]; if(v>=300) a300+=c[2]; } }
     return {k,nome:NOME_MAPA[k],mx,lon:lmx[0],lat:lmx[1],a200,a250,a300};
@@ -658,7 +741,7 @@ function renderGatilhoAba(aba){
     `</div></div>`+
     `<div class="gRod"><span class="gEstado${atual?' ok':''}" role="status">${atual?`✓ Aplicado: ${listaE(ABAS_GAT[aba].prods.map(k=>NOME_MAPA[k]))} com ${escalaGfs(atual).labels.length} faixas`:'Em uso: legenda padrão'}</span>`+
       `<span class="gSw">${swatches(atual)}</span></div>`+
-    `<div class="small gNota">Áreas só dentro de Minas Gerais, na grade de 0,05° dos mapas (bilinear do GFS 0,25°).</div>`;
+    `<div class="small gNota">Áreas só dentro de Minas Gerais, na grade de 0,05° dos mapas (interpolação bilinear do ${(infoModelo(APP.reserv.source)||MODELOS_RES.gfs).nome}).</div>`;
   box.hidden=false;
   const aplicar=async t=>{
     if(t===EXT_ABA[aba]) return;
@@ -672,10 +755,26 @@ function renderGatilhoAba(aba){
 }
 window.RESERV_GATILHO={ avaliar:j=>avaliarGatilho200(j), topo:aba=>EXT_ABA[aba]||0, escala:t=>escalaGfs(t) };
 montarSeletorFonte();
+textosModelo();
+document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('.tab')) setTimeout(atualizarChip,0); });   // a aba Barragens é criada fora daqui
 // um painel no topo de cada aba do GFS (Reservatórios, Tendência, Acumulados); a aba Barragens tem escala própria
 (function(){ Object.keys(ABAS_GAT).forEach(aba=>{ const sec=document.getElementById(aba); if(sec&&!document.getElementById('gat_'+aba)){ const d=document.createElement('div'); d.id='gat_'+aba; d.className='gatilho'; d.hidden=true; sec.insertBefore(d,sec.firstChild); } }); aplicarEscala(); })();
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setTimeout(atualizarChip,0)));
 
 tabInit();
 document.getElementById('resPeriodKpi').textContent=`${fmtDate(document.getElementById('resStart').value)} a ${fmtDate(document.getElementById('resEnd').value)}`;
+/* 10/12/2026 (EM TESTE): modo MANUAL (reservatorios/manual.js) — as mesmas sub-abas do automático, com o mapa desenhado
+   pelo meteorologista ou importado do PNG da ferramenta Chuva (áreas editáveis). Recebe daqui só leitura; carregada pelo próprio app.js (a página do Apps Script não muda). */
+window.RESERV_API={ RESERVOIRS, LADO_RES, POS_CIDADE_RES, MESO, cidadesPadrao, gfsValor, MODELOS_RES, modeloDados, fonteDados,
+  APP:()=>APP, escala:()=>({labels:CLASS_LABELS.slice(), cores:CLASS_COLORS.map(hexRgb), lim:GFS_LIMITES.slice()}),
+  escalaPadrao:()=>{ const e=escalaGfs(0); return {labels:e.labels.slice(), cores:e.colors.map(hexRgb), lim:e.lim.slice()}; },
+  datas:id=>{ const el=document.getElementById(id); return el?el.value:''; }, fmtDate,
+  mapOp:id=>MAP_OPS[id]||null };   // 14/12/2026: o desenho de cada mapa gerado (para o Relatório em PDF)
+(function(){
+  if(document.getElementById('manual')) return;
+  const meu=document.currentScript&&document.currentScript.src||'', v=(meu.match(/[?&]v=([^&]+)/)||[])[1]||'';
+  const s=document.createElement('script'); s.src=(window.BASE_DADOS||'../')+'reservatorios/manual.js'+(v?'?v='+v:''); document.head.appendChild(s);
+  // 14/12/2026: aba "Relatório (PDF)" — Tendência Quinzenal e Reservatórios no modelo da equipe (reservatorios/relatorio.js)
+  const r=document.createElement('script'); r.src=(window.BASE_DADOS||'../')+'reservatorios/relatorio.js'+(v?'?v='+v:''); document.head.appendChild(r);
+})();
 })();

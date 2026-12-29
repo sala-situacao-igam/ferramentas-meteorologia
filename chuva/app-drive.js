@@ -5,7 +5,8 @@
    2026.10.06.1: título da Tendência com os dois dias da tendência (ex.: "07 e 08/10/2026");
    datas padrão pelo horário de Brasília (Minas Gerais), não pelo relógio do computador.
    2026.10.06.2: edição das áreas (clique na área: vértices, mover, trocar nível, Concluir/Cancelar),
-   Ctrl+Z / Desfazer e a área guarda o desenho original (recorte em MG só para mostrar). */
+   Ctrl+Z / Desfazer e a área guarda o desenho original (recorte em MG só para mostrar).
+   2026.12.29.1: KML da Previsão de Chuva e da Tendência (botão criado pelo JS; material KML no painel de salvamento). */
 
 const LEVELS=[
 {id:'nao_significativa',rank:0,fill:'#A7E3F0',stroke:'#7CC3D3',label:'Chuva Não Significativa',opacity:0.5},
@@ -369,10 +370,10 @@ function criarRecorte(o){
 }
 window.recorteAreas=criarRecorte({map,grupo:drawnItems,chave:'simge-chuva-recorte',orig:l=>l._orig,clip:f=>clipFeature(f),rank:l=>levelById(l._level).rank});
 recorteAreas.agendar();
-document.getElementById('clearBtn').onclick=()=>{if(confirm('Apagar todas as áreas deste produto?')){editorAreas.cancelar();editorAreas.empilhar();drawnItems.clearLayers();localStorage.removeItem('simge-chuva-tend-v02-'+product);setStatus('Áreas apagadas (Ctrl+Z desfaz).')}};
-document.getElementById('saveBtn').onclick=()=>{localStorage.setItem('simge-chuva-tend-v02-'+product,JSON.stringify(features()));setStatus('Produto salvo neste navegador.')};
+document.getElementById('clearBtn').onclick=()=>{if(confirm('Apagar todas as áreas deste produto?')){editorAreas.cancelar();editorAreas.empilhar();drawnItems.clearLayers();try{localStorage.removeItem('simge-chuva-tend-v02-'+product);}catch(e){}setStatus('Áreas apagadas (Ctrl+Z desfaz).')}};
+document.getElementById('saveBtn').onclick=()=>{try{localStorage.setItem('simge-chuva-tend-v02-'+product,JSON.stringify(features()));setStatus('Produto salvo neste navegador.')}catch(e){setStatus('Este navegador não permitiu guardar o produto (armazenamento bloqueado nas configurações de privacidade).')}};
 function loadProduct(){if(typeof editorAreas!=='undefined'){editorAreas.cancelar();editorAreas.zerarHistorico();}drawnItems.clearLayers();try{const arr=JSON.parse(localStorage.getItem('simge-chuva-tend-v02-'+product)||'[]');arr.forEach(f=>addFeature(f,f.properties.level));}catch(e){}}
-function switchProduct(p){product=p;document.getElementById('tabChuva').classList.toggle('active',p==='chuva');document.getElementById('tabTend').classList.toggle('active',p==='tendencia');document.getElementById('trendDates').style.display=p==='tendencia'?'block':'none';loadProduct();ajustarValidade();setStatus(p==='chuva'?'Modo Previsão de Chuva.':'Modo Tendência 48h.')}
+function switchProduct(p){product=p;document.getElementById('tabChuva').classList.toggle('active',p==='chuva');document.getElementById('tabTend').classList.toggle('active',p==='tendencia');document.getElementById('trendDates').style.display=p==='tendencia'?'block':'none';loadProduct();ajustarValidade();setStatus(p==='chuva'?'Modo Previsão de Chuva.':'Modo Tendência.')}
 document.getElementById('tabChuva').onclick=()=>switchProduct('chuva');document.getElementById('tabTend').onclick=()=>switchProduct('tendencia');
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};// "Hoje" no horário de Brasília (America/Sao_Paulo), qualquer que seja o fuso do computador.
 function hojeMG(){const o={};new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).forEach(p=>o[p.type]=p.value);return o.year+'-'+o.month+'-'+o.day}
@@ -385,8 +386,8 @@ function visibleFeatures(){if(window.recorteAreas&&recorteAreas.decisao()==='nao
 function addDaysIso(v,n){if(!v)return '';const d=new Date(v+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
 function horaValidade(){return ((validUntil.value||'').split('T')[1]||'').slice(0,5)||'09:00'}
 // Previsão de Chuva: válido até o dia seguinte à previsão.
-// Tendência: válido até o dia seguinte ao 2º dia da tendência (ex.: 05 -> 06 e 07 -> válido até 08).
-// A hora escolhida é mantida (09h se estiver vazia).
+// Tendência: válido até o dia seguinte ao último dia da tendência (ex.: 05, 2 dias -> 06 e 07 -> válido até 08).
+// A hora escolhida é mantida (9h se estiver vazia).
 function ajustarValidade(){
   let dia='';
   if(product==='tendencia')dia=addDaysIso(trendDate2.value||addDaysIso(trendDate1.value,1)||addDaysIso(forecastDate.value,2),1);
@@ -395,15 +396,46 @@ function ajustarValidade(){
 }
 ['forecastDate','trendDate1','trendDate2'].forEach(id=>document.getElementById(id).addEventListener('change',ajustarValidade));
 ajustarValidade();
-// Título da Tendência: os dois dias da tendência.
-// 07 e 08/10/2026 | 31/10 e 01/11/2026 | 31/12/2026 e 01/01/2027
+// Título da Tendência: do 1º ao último dia da tendência (04/12/2026: "a" no lugar de "e").
+// 07 a 08/10/2026 | 31/10 a 01/11/2026 | 31/12/2026 a 01/01/2027 | um dia só: 07/10/2026
 function datasTendencia(d1,d2){
   if(!d1||!d2)return 'data pendente';
   const [y1,m1,a1]=d1.split('-'),[y2,m2,a2]=d2.split('-');
-  if(y1!==y2)return `${a1}/${m1}/${y1} e ${a2}/${m2}/${y2}`;
-  if(m1!==m2)return `${a1}/${m1} e ${a2}/${m2}/${y2}`;
-  return `${a1} e ${a2}/${m2}/${y2}`;
+  if(d1===d2)return `${a1}/${m1}/${y1}`;
+  if(y1!==y2)return `${a1}/${m1}/${y1} a ${a2}/${m2}/${y2}`;
+  if(m1!==m2)return `${a1}/${m1} a ${a2}/${m2}/${y2}`;
+  return `${a1} a ${a2}/${m2}/${y2}`;
 }
+/* 04/12/2026: Tendência com quantos dias quiser (padrão 2). Montado pelo JS (a página do Apps Script não muda):
+   "Dia inicial" + "Número de dias"; o campo antigo do 2º dia (trendDate2) fica escondido e passa a ser o ÚLTIMO dia,
+   calculado sozinho, então validade, título e conferência da ponte continuam usando o mesmo campo. */
+(function tendenciaNDias(){
+  const t1=document.getElementById('trendDate1'),t2=document.getElementById('trendDate2'),tab=document.getElementById('tabTend');
+  if(!t1||!t2)return;
+  if(tab)tab.textContent='Tendência';
+  const l1=document.querySelector('label[for=trendDate1]'),l2=document.querySelector('label[for=trendDate2]');
+  if(l1)l1.textContent='Dia inicial da tendência';
+  const box2=t2.closest('.inline');
+  if(l2)l2.textContent='Número de dias';
+  const n=document.createElement('input');n.type='number';n.min='1';n.max='15';n.step='1';n.id='trendDias';n.className='field';n.style.maxWidth='110px';
+  n.setAttribute('aria-label','Número de dias da tendência');if(l2)l2.setAttribute('for','trendDias');
+  const fim=document.createElement('span');fim.id='trendFim';fim.className='small';fim.style.cssText='margin-left:10px;opacity:.8';
+  t2.hidden=true;t2.style.display='none';t2.tabIndex=-1;
+  if(box2){box2.insertBefore(n,t2);box2.insertBefore(fim,t2);}
+  let nd=2;try{const v=parseInt(localStorage.getItem('simge-chuva-tend-ndias'),10);if(v>=1&&v<=15)nd=v;}catch(e){}
+  n.value=nd;
+  function aplicar(guardar){
+    let v=parseInt(n.value,10);if(!(v>=1&&v<=15)){v=Math.min(15,Math.max(1,v||2));n.value=v;}
+    if(t1.value)t2.value=addDaysIso(t1.value,v-1);
+    fim.textContent=t1.value?('até '+t2.value.split('-').reverse().slice(0,2).join('/')+(v>1?' ('+v+' dias)':' (1 dia)')):'';
+    if(guardar){try{localStorage.setItem('simge-chuva-tend-ndias',String(v));}catch(e){}}
+    ajustarValidade();
+  }
+  n.addEventListener('input',()=>aplicar(true));n.addEventListener('change',()=>aplicar(true));
+  t1.addEventListener('change',()=>aplicar(false));
+  aplicar(false);
+  window.tendenciaAplicarDias=aplicar;
+})();
 function opcoesMapa(){
   const fd=forecastDate.value,ano=(fd||iso(new Date())).slice(0,4);
   const nome=product==='chuva'?'Previsão de Chuva':'Tendência de Chuva';
@@ -444,6 +476,67 @@ async function generatePNG(){
 }
 pngBtn.onclick=generatePNG;
 {const pb=document.getElementById('previewBtn');if(pb)pb.onclick=()=>garantirLayoutMapa().then(()=>LayoutMapa.previa(opcoesMapa())).catch(()=>setStatus('Não foi possível carregar o layout do mapa. Recarregue a página.'))}
+
+/* 29/12/2026: KML nos dois produtos (Previsão de Chuva e Tendência), pedido do Patrick.
+   Mesmas áreas do mapa final (visibleFeatures: recorte em MG, sem sobreposição, o maior acumulado por cima)
+   e mesmo padrão do KML do Tempo Severo (estilo por faixa, ExtendedData), com cor e transparência da legenda.
+   O botão é criado aqui (a página Chuva.html do Apps Script não muda); no painel OPÇÕES DE SALVAMENTO
+   ele aparece como material KML e vai para o PC e para a pasta "Chuva e tendência" do Drive. */
+function kmlEsc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function kmlCor(hex,op){const h=hex.replace('#','');const a=Math.round(Math.max(0,Math.min(1,op??1))*255).toString(16).padStart(2,'0');return (a+h.slice(4,6)+h.slice(2,4)+h.slice(0,2)).toLowerCase();}
+function kmlPoligono(c){
+  const anel=r=>`<LinearRing><tessellate>1</tessellate><coordinates>${r.map(p=>`${(+p[0]).toFixed(6)},${(+p[1]).toFixed(6)},0`).join(' ')}</coordinates></LinearRing>`;
+  let x=`<outerBoundaryIs>${anel(c[0])}</outerBoundaryIs>`;
+  for(let i=1;i<c.length;i++)x+=`<innerBoundaryIs>${anel(c[i])}</innerBoundaryIs>`;
+  return `<Polygon>${x}</Polygon>`;
+}
+function textoKml(){
+  const op=opcoesMapa(),fs=visibleFeatures();
+  if(!fs.length)return null;
+  const [vd,vt]=(validUntil.value||'').split('T');
+  const ini=product==='tendencia'?trendDate1.value:forecastDate.value;
+  const hh=(vt||'09:00').slice(0,5).replace(/^0/,'').replace(/:00$/,'')+'h';   // "9h", "8:30h" (horas sem zero)
+  const periodo=vd&&ini?`${hh} de ${brDate(ini)} às ${hh} de ${brDate(vd)}, hora local`:'';
+  const estilos=LEVELS.map(l=>`<Style id="${l.id}"><LineStyle><color>${kmlCor(l.stroke,1)}</color><width>1.5</width></LineStyle><PolyStyle><color>${kmlCor(l.fill,l.opacity)}</color><fill>1</fill><outline>1</outline></PolyStyle></Style>`).join('');
+  let n=1;
+  const pm=fs.map(f=>{
+    const lv=levelById(f.properties.level),g=f.geometry;
+    let geo='';
+    if(g.type==='Polygon')geo=kmlPoligono(g.coordinates);
+    else if(g.type==='MultiPolygon')geo='<MultiGeometry>'+g.coordinates.map(kmlPoligono).join('')+'</MultiGeometry>';
+    else return '';
+    const dados=[['produto',product==='tendencia'?'Tendência de Chuva':'Previsão de Chuva'],['faixa',lv.label],['nivel',lv.id],['ordem',String(lv.rank)],['validade',periodo]];
+    return `<Placemark><name>${kmlEsc(lv.label)}</name><description><![CDATA[<p>${kmlEsc(op.titulo)}<br/>Faixa: ${kmlEsc(lv.label)}${periodo?'<br/>Válido: '+kmlEsc(periodo):''}</p>]]></description>`+
+      `<ExtendedData>${dados.map(([k,v])=>`<Data name="${k}"><displayName>${k}</displayName><value><![CDATA[${v}]]></value></Data>`).join('')}</ExtendedData>`+
+      `<styleUrl>#${lv.id}</styleUrl>${geo}</Placemark>`;
+  }).filter(Boolean);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${kmlEsc(op.titulo)}</name>`+
+    `<description><![CDATA[${kmlEsc(op.credito)}${periodo?' · Válido: '+kmlEsc(periodo):''}]]></description>${estilos}`+
+    `<Folder><name>${kmlEsc(op.titulo)}</name>${pm.join('')}</Folder></Document></kml>`;
+}
+function gerarKML(){
+  try{
+    const k=textoKml();
+    if(!k){setStatus('Não há áreas desenhadas neste produto: desenhe ao menos uma área para gerar o KML.');return;}
+    const fd=forecastDate.value;
+    const a=document.createElement('a');
+    a.download=(product==='chuva'?'chuva_':'tendencia_')+(fd||'mapa').replaceAll('-','')+'.kml';
+    a.href=URL.createObjectURL(new Blob([k],{type:'application/vnd.google-earth.kml+xml'}));
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    setStatus('KML gerado: as mesmas áreas do mapa (recortadas em Minas, sem sobreposição), com a faixa de cada uma.');
+  }catch(e){console.error(e);setStatus('Não foi possível gerar o KML. Tente novamente.');}
+}
+(function botaoKml(){
+  let b=document.getElementById('kmlBtn');
+  if(!b){
+    const png=document.getElementById('pngBtn');if(!png)return;
+    b=document.createElement('button');b.className='btn';b.id='kmlBtn';b.type='button';
+    b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg> Gerar KML';
+    png.parentNode.insertBefore(b,png);
+  }
+  b.onclick=gerarKML;
+})();
 
 /* v1.15: mapa base no editor (mesmo seletor "Fundo" do mapa final) e painel "Mapa final" na tela,
    no layout da Previsão diária (297 × 210 mm), atualizado sozinho. */

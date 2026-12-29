@@ -50,13 +50,13 @@
   var PASSOS = {
     'previsao': [
       { s: '#date', t: 'Data da previsão', d: 'Dia da previsão.' },
-      { s: '#valTime', t: 'Validade', d: 'Já vem com 09h do dia seguinte. No mapa: VÁLIDO: 09h DD/MM às 09h DD/MM, hora local.' },
+      { s: '#valTime', t: 'Validade', d: 'Já vem com 9h do dia seguinte. No mapa: VÁLIDO: 9h DD/MM às 9h DD/MM, hora local.' },
       { s: '#rows .trow .cond', t: 'Condição do tempo', d: 'Escolha o ícone de cada cidade.' },
       { s: '#rows .trow .wmx', t: 'Máxima e mínima', d: 'Ex.: 30 ou 18,5. A tecla Tab avança para o próximo campo.' },
       { s: '#bulkCond', t: 'Várias cidades de uma vez', d: 'Marque as linhas e aplique a mesma condição a todas.' },
       { s: '#paper', t: 'Mapa', d: 'Atualiza sozinho. Ícone cobrindo um nome: arraste o ícone.' },
       { s: '#bDate', t: 'Data por extenso', d: 'Automática.' },
-      { s: '#bVal', t: 'Período de vigência', d: 'Automático: 09h do dia seguinte.' },
+      { s: '#bVal', t: 'Período de vigência', d: 'Automático: 9h do dia seguinte.' },
       { s: '#bBlocks, #bParas', t: 'Blocos do PDF', d: 'Na ordem do PDF. Ícones, Tempo Severo e Chuva já vêm; as setas mudam a ordem. Escreva os parágrafos de cada bloco.' },
       { s: '#bAddMapa', t: 'Adicionar mapa', d: 'Para o que varia no dia (ex.: tendência, fim de semana). Os mapas vêm do Drive ou do computador.' },
       { s: 'button[data-ins="Nível 1"]', t: 'Botões Inserir', d: '°C, Nível 1, regiões e cores, sempre escritos do mesmo jeito.' },
@@ -67,7 +67,7 @@
     ],
     'tempo-severo': [
       { s: '#forecastDate', t: 'Data da previsão', d: 'Dia da previsão.' },
-      { s: '#validUntil', t: 'Válido até', d: '09h do dia seguinte. No mapa: VÁLIDO: 09h DD/MM às 09h DD/MM, hora local.' },
+      { s: '#validUntil', t: 'Válido até', d: '9h do dia seguinte. No mapa: VÁLIDO: 9h DD/MM às 9h DD/MM, hora local.' },
       { s: '#levels', t: 'Categoria', d: 'Comece pela menos severa. A mais severa fica por cima.' },
       { s: '#drawBtn', t: 'Desenhar área', d: 'Clique ponto a ponto no mapa e dê duplo clique para fechar.' },
       { s: '#pincelBtn', t: 'Pincel', d: 'Ou segure o botão do mouse e contorne a área à mão livre; ao soltar, a área fecha. Esc desliga.' },
@@ -80,10 +80,10 @@
     ],
     'chuva': [
       { s: '#tabChuva', t: 'Previsão de Chuva', d: 'Mapa de chuva do dia.' },
-      { s: '#tabTend', t: 'Tendência 48h', d: 'Mapa da tendência para os próximos 2 dias.' },
+      { s: '#tabTend', t: 'Tendência', d: 'Mapa da tendência (padrão: os próximos 2 dias).' },
       { s: '#forecastDate', t: 'Data da previsão', d: 'Dia da previsão.' },
-      { s: '#trendDate1', t: '1º e 2º dia', d: 'A validade se ajusta sozinha.' },
-      { s: '#validUntil', t: 'Válido até', d: '09h do dia seguinte. No mapa: VÁLIDO: 09h DD/MM às 09h DD/MM, hora local.' },
+      { s: '#trendDate1', t: 'Dia inicial e número de dias', d: 'Escolha o 1º dia e quantos dias (padrão 2). O título e a validade se ajustam sozinhos.' },
+      { s: '#validUntil', t: 'Válido até', d: '9h do dia seguinte. No mapa: VÁLIDO: 9h DD/MM às 9h DD/MM, hora local.' },
       { s: '#levels', t: 'Faixa', d: 'Escolha a faixa de chuva. O maior acumulado fica por cima.' },
       { s: '#drawBtn', t: 'Desenhar área', d: 'Clique ponto a ponto no mapa e dê duplo clique para fechar.' },
       { s: '#pincelBtn', t: 'Pincel', d: 'Ou segure o botão do mouse e contorne a área à mão livre; ao soltar, a área fecha. Esc desliga.' },
@@ -122,13 +122,13 @@
     ],
     'reservatorios': [
       // topo (vale para todas as abas)
-      { s: '#cpcCycle', t: 'Ciclo', d: '00Z (≈3h) ou 06Z (≈9h). Vale para Reservatórios, Tendência e Acumulados.' },
-      { s: '#fonteDados', t: 'Fonte dos dados', d: 'Dado bruto GFS (chuva em mm, NOAA) ou Imagens do CPC. A escolha fica guardada neste navegador.' },
-      { s: '#legendaChip', t: 'Legenda', d: 'Mapas do GFS: 12 faixas (até > 200 mm) e cores Amarelo → índigo, fixas. Mostra a legenda da aba aberta; em roxo quando ela foi detalhada acima de 200 mm.' },
+      { s: '#cpcCycle', t: 'Ciclo', d: '00Z (≈3h) ou 06Z (≈9h). Vale para Reservatórios, Tendência e Acumulados. Os modelos em teste (ECMWF, AIFS, MONAN, WRF) só têm a 00Z.' },
+      { s: '#fonteDados', t: 'Fonte dos dados', d: 'Ao trocar, os dados são buscados na hora e os mapas saem com o nome do modelo nos créditos. Opções: dado bruto GFS (chuva em mm, NOAA), modelos em teste (ECMWF IFS 0,25° e 0,1°, AIFS, MONAN, WRF; cada um com uma nota) ou Imagens do CPC. A escolha fica guardada neste navegador.' },
+      { s: '#legendaChip', t: 'Legenda', d: 'Mapas dos modelos: 12 faixas (até > 200 mm) e cores Amarelo → índigo, fixas. Mostra a legenda da aba aberta; em roxo quando ela foi detalhada acima de 200 mm.' },
       { s: '#gat_reserv', t: 'Chuva acima de 200 mm', d: 'Só aparece se o mapa desta aba passar de 200 mm em Minas: máximo, local e áreas. Escolha manter as 12 faixas ou detalhar acima de 200 mm (até o limite escolhido; o recomendado cobre o máximo). Vale só para esta aba.' },
       { s: '#gat_weekly', t: 'Chuva acima de 200 mm', d: 'Só aparece se Week 1 ou Week 2 passar de 200 mm em Minas. Escolha manter as 12 faixas ou detalhar acima de 200 mm. Vale só para os mapas desta aba.' },
       { s: '#gat_accum', t: 'Chuva acima de 200 mm', d: 'Só aparece se o acumulado de 24 h, 3 dias ou 5 dias passar de 200 mm em Minas. Escolha manter as 12 faixas ou detalhar acima de 200 mm. Vale só para os mapas desta aba.' },
-      { s: '#opcoesMapa', t: 'Suave, Isolinhas e Valores', d: 'Só com o GFS. Suave: chuva desenhada fina, sem os quadradinhos (mesmos valores). Isolinhas: escolha a cada 50 mm (50, 100, 150…), nas faixas da legenda (estilo anterior) ou as duas juntas (as de 50 mm mais grossas). Valores: o número em cima das linhas. Vale para todos os mapas, inclusive Barragens.' },
+      { s: '#opcoesMapa', t: 'Suave, Isolinhas e Valores', d: 'Só com o dado bruto dos modelos. Suave: chuva desenhada fina, sem os quadradinhos (mesmos valores). Isolinhas: escolha a cada 50 mm (50, 100, 150…), nas faixas da legenda (estilo anterior) ou as duas juntas (as de 50 mm mais grossas). Valores: o número em cima das linhas. Vale para todos os mapas, inclusive Barragens.' },
       { s: '#cpcLoad', t: 'Buscar dados', d: 'Busca o ciclo escolhido, gera todos os mapas e preenche as datas.' },
       { s: '#cpcStatus', t: 'Situação', d: 'Qual rodada foi carregada e quando foi baixada. Vermelho = não carregou.' },
       { s: '.tabs', t: 'Abas', d: 'Reservatórios, Tendência (Week 1 e 2), Acumulados e Barragens e municípios (72/96 h).' },
@@ -138,17 +138,33 @@
       { s: '#resShowReserv', t: 'Reservatórios no mapa', d: 'Mostra os pontos e as siglas dos reservatórios.' },
       { s: '#resGenerate', t: 'Gerar mapa', d: 'Só depois de mudar a data ou as opções.' },
       { s: '#resCanvas', t: 'Mapa', d: 'Chuva prevista na semana, no layout padrão. A Prévia do mapa mostra em tamanho grande.' },
-      { s: '#resTableBody', t: 'Tabela dos reservatórios', d: 'Faixa de chuva em cada reservatório (e o valor em mm, com o GFS). Sai também no CSV.' },
+      { s: '#resTableBody', t: 'Tabela dos reservatórios', d: 'Faixa de chuva em cada reservatório (e o valor em mm do modelo escolhido). Sai também no CSV.' },
       // aba Tendência
       { s: '#wkGenerate', t: 'Gerar Week 1 + Week 2', d: 'Só se mudar as imagens ou as datas.' },
       { s: '#wk1Canvas', t: 'Week 1', d: 'Chuva prevista nos próximos 7 dias.' },
       { s: '#wk2Canvas', t: 'Week 2', d: 'Chuva prevista do 8º ao 14º dia.' },
       { s: '#mesoRainSummary', t: 'Resumo por mesorregião', d: 'Faixa de chuva de cada mesorregião nas duas semanas, para o texto da Tendência.' },
+      // modo Manual (teste, 10/12/2026): as mesmas sub-abas, com o mapa desenhado ou importado do PNG da Chuva
+      { s: '#mnModo', t: 'Automático ou Manual', d: 'Automático: mapas do modelo ou das imagens do CPC. Manual: o meteorologista desenha as áreas ou importa o mapa da ferramenta Chuva. As sub-abas são as mesmas nos dois.' },
+      { s: '#mnChips', t: 'Mapa em edição', d: 'Na Tendência (Week 1 e Week 2) e nos Acumulados (24 h, 3 e 5 dias), escolha qual mapa está no editor. Também dá para clicar no mapa final à direita.' },
+      { s: '#mnDe', t: 'Período do mapa', d: 'Cada mapa tem o seu período; vai no título e na validade (9h às 9h, hora local).' },
+      { s: '#mnEscala', t: 'Escala', d: '5 faixas da Tendência (padrão) ou as 12 faixas em mm dos mapas automáticos. Trocar a escala apaga as áreas do mapa (pede confirmação).' },
+      { s: '#mnNiveis', t: 'Faixa da próxima área', d: 'Escolha a faixa antes de desenhar. Na sobreposição, a faixa maior prevalece.' },
+      { s: '#mnDraw', t: 'Desenhar e Pincel', d: 'Desenhar: clique ponto a ponto e feche no 1º ponto. Pincel: segure o botão e contorne. Clique numa área para editar, mover, trocar a faixa ou excluir; Ctrl+Z desfaz.' },
+      { s: '.mnBtnArq', t: 'Importar PNG da Chuva', d: 'O mapa da Chuva ou da Tendência (PNG baixado, 3508 × 2480 px) vira áreas editáveis neste mapa, e a imagem fica por baixo para conferir.' },
+      { s: '#mnDir', t: 'Mapa final', d: 'No layout padrão, como os automáticos. PNG e CSV pelo OPÇÕES DE SALVAMENTO.' },
+      { s: '#mnTabela', t: 'Tabela', d: 'Reservatórios: faixa em cada um. Tendência e Acumulados: faixa predominante e maior faixa por mesorregião. Barragens: faixa em cada barragem ou no município.' },
+      // aba Relatório (PDF) (14/12/2026)
+      { s: '#rpProd', t: 'Relatório em PDF', d: 'Tendência Quinzenal (segundas: Week 1 + Week 2, um texto por semana) ou Reservatórios (quintas: mapa e tabela). Sai no modelo da equipe (cabeçalho, rodapé, Open Sans).' },
+      { s: '#rpOrigem', t: 'Mapas de onde', d: 'Do modo Automático (modelo ou CPC) ou do Manual (desenho). Os mapas precisam estar gerados.' },
+      { s: '#rpEd', t: 'Edição', d: 'Sugerida pela semana (a partir da última usada neste navegador). Confira antes de enviar.' },
+      { s: '#rpTxt1', t: 'Textos das semanas', d: 'Rascunho a partir da faixa predominante e da maior faixa de cada mesorregião. Edite à vontade; a prévia acompanha.' },
+      { s: '#rpPrev', t: 'Prévia', d: 'As páginas A4 como vão sair no PDF. Salve pelo OPÇÕES DE SALVAMENTO.' },
       // aba Acumulados
       { s: '#accGenerate', t: 'Gerar acumulados', d: 'Só se mudar as imagens ou as datas.' },
       { s: '#a24Canvas', t: 'Acumulados', d: '24 h, 3 dias e 5 dias a partir da rodada. Cada um tem o seu PNG.' },
       // aba Barragens e municípios
-      { s: '#brCiclo', t: 'Rodada', d: 'Abre sozinha com a rodada do topo. Troque e clique em Buscar se precisar.' },
+      { s: '#brCiclo', t: 'Rodada', d: 'Esta aba usa sempre o GFS; a Fonte do topo não muda este mapa. Troque a rodada e clique no botão para carregar. O quadro acima mostra qual dado está no mapa.' },
       { s: '#brProduto', t: 'Produto', d: 'Barragens (níveis marcados abaixo), Brumadinho - MG ou outro município.' },
       { s: '#brHorizonte', t: 'Horizonte', d: '96 h (4 dias) ou 72 h (3 dias), sempre a partir da rodada.' },
       { s: '#brEscala', t: 'Escala', d: 'A dos boletins de barragens (0–5 … > 250) ou a de 15 faixas.' },
@@ -172,10 +188,13 @@
       SALVAR
     ],
     'curto-prazo': [
-      { s: '#cpStatus', t: 'Dados', d: 'GFS e WRF 7 km da rodada 00Z, baixados sozinhos a cada 2 horas.' },
-      { s: '[data-modo]', t: 'Visão', d: 'Por dia (09h às 09h de cada dia) ou Acumulado (24, 48 e 72 h).' },
+      { s: '#cpStatus', t: 'Dados', d: 'GFS, ECMWF (0,25° e 0,1°), MONAN e WRF da rodada 00Z, baixados sozinhos a cada 2 horas. Avisa se algum modelo estiver numa rodada anterior.' },
+      { s: '[data-modo]', t: 'Visão', d: 'Por dia (9h às 9h de cada dia), Acumulado (desde o dia 1) ou Intervalo (do dia que quiser ao dia que quiser).' },
+      { s: '#cpAlcance', t: 'Até onde ir', d: '4, 7 ou 10 dias, ou Máximo: tudo o que o modelo alcança (GFS 15 dias, ECMWF 14, MONAN 10, WRF 6). No Comparar, vale o que os dois alcançam. Botão apagado = o modelo não chega lá.' },
       { s: '#cpPeriodo', t: 'Dia ou período', d: 'Escolha o dia (ou o acumulado) do mapa e das tabelas.' },
-      { s: '[data-vista]', t: 'Modelo', d: 'GFS, WRF ou os dois lado a lado (Comparar).' },
+      { s: '#cpIni', t: 'Intervalo', d: 'Na visão Intervalo: dia inicial e final (ex.: aviso de 05 a 08 = 9h do dia 05 às 9h do dia 08). “Até o máximo” leva o final até onde o modelo vai.' },
+      { s: '#cpDetBox', t: 'Legenda detalhada', d: 'Aparece quando há mais de 200 mm em Minas. Marcada, divide o “> 200 mm” em mais faixas.' },
+      { s: '#cpVistas', t: 'Modelo', d: 'Um modelo de cada vez, ou Comparar: escolha os dois mapas lado a lado.' },
       { s: '#cpMapas', t: 'Mapa', d: 'No layout padrão. A Prévia do mapa mostra em tamanho grande.' },
       { s: '#cpMesoBody', t: 'Mesorregiões', d: 'Faixa predominante, maior faixa e máximo em cada mesorregião.' },
       SALVAR
@@ -186,6 +205,14 @@
       { s: '#urMapa', t: 'Mapa', d: 'Média da UR das 15h dos 3 dias. A Prévia do mapa mostra em tamanho grande.' },
       { s: '#urMesoBody', t: 'Mesorregiões', d: 'Menor UR de cada dia e da média, com o estado do Manual (Observação, Atenção, Alerta, Emergência).' },
       { s: '#abaRelBtn', t: 'Relatório (PDF)', d: 'Aviso Meteorológico no modelo da equipe: texto automático (editável), mapa e OBS.' },
+      SALVAR
+    ],
+    'altas-temperaturas': [
+      { s: '#tpStatus', t: 'Dados', d: 'Tmax diária prevista, baixada automaticamente a cada 2 horas, e desvio da normal do INMET 1991-2020.' },
+      { s: '#tpModelo', t: 'Modelo e rodada', d: 'GFS (até 15 dias), ECMWF 0,25° ou 0,1° (até 14 dias) ou WRF (até 7 dias) e uma das últimas rodadas guardadas.' },
+      { s: '#tpIni', t: 'Período', d: 'Dias locais completos (0h às 24h, hora de Brasília).' },
+      { s: '#tpLimT', t: 'Limiares', d: 'Padrão 35 °C e +5 °C. Mudou, a síntese e a tabela são refeitas na hora.' },
+      { s: '#tpVista', t: 'Mapa', d: 'Síntese (4 mapas) ou um mapa por vez; no Dia a dia, escolha o dia.' },
       SALVAR
     ],
     'mapas-climaticos': [
@@ -208,6 +235,12 @@
       { s: '#mcMapa', t: 'Mapa', d: 'Layout de impressão, igual ao PNG. A Prévia do mapa mostra em tamanho grande.' },
       { s: '#mcMesoBody', t: 'Mesorregiões', d: 'Média, mínimo e máximo do mapa em cada mesorregião. Sai no CSV.' },
       SALVAR
+    ],
+    'monitor-climatico': [
+      { s: '#mcDrop', t: 'Arquivos do mês', d: 'Os 4 TXT da planilha. O satélite MERGE do mês carrega sozinho.' },
+      { s: '#monMergeSt', t: 'Satélite (MERGE)', d: 'Mostra se o MERGE do mês está disponível. Com ele, cada estação de chuva também é comparada com o satélite.' },
+      { s: '#mcEstBody', t: 'Conferência', d: 'Os alertas "Satélite (MERGE)" entram na decisão como os outros: manter ou retirar, com o motivo.' },
+      { s: '#abaMonitorBtn', t: 'Monitoramento', d: 'Categoria do mês, SPI, estações + satélite, incerteza, dias ≥ 30 °C, resumo, texto do boletim e validação mês a mês.' }
     ]
   };
 
@@ -248,7 +281,8 @@
   }
   function achar(p) {
     if (typeof p.s === 'function') return p.s();
-    var l = [].slice.call(document.querySelectorAll(p.s));
+    var l;   // 03/12/2026: seletor com :has() dá erro em navegador antigo (Firefox < 121): o balão desse item só não aparece
+    try { l = [].slice.call(document.querySelectorAll(p.s)); } catch (e) { l = []; }
     return l.filter(visivel)[0] || null;
   }
 
