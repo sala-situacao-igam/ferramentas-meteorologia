@@ -1,0 +1,66 @@
+name: Dados de Altas Temperaturas (GFS, ECMWF e WRF, Tmax diária)
+
+# Baixa a temperatura a 2 m do GFS 0,25° (NOAA, AWS), do ECMWF IFS (dados abertos) e do WRF 7 km (CPTEC/INPE), só no recorte de MG,
+# monta a Tmax de cada dia local (UTC-3) como no kit da equipe e grava altas-temperaturas/dados/.
+# Ferramenta Altas Temperaturas (altas-temperaturas/). Não mexe nos dados da UR nem das outras ferramentas.
+# Só faz commit quando muda alguma coisa. Nada de senha ou chave.
+
+on:
+  schedule:
+    - cron: "7 */2 * * *"    # a cada 2 horas (UTC), fora dos minutos da UR (:37), do Curto Prazo (:23), do GFS (:47) e do CPC (:17)
+  workflow_dispatch:
+    inputs:
+      reprocessar:
+        description: "Refazer a rodada mais recente de cada modelo"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/dados-temperatura.yml"
+      - "scripts/baixar_temperatura.py"
+      - "scripts/requisitos_temperatura.txt"
+
+permissions:
+  contents: write             # só para gravar os JSON no repositório
+
+concurrency:
+  group: dados-temperatura
+  cancel-in-progress: false
+
+jobs:
+  baixar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      # ação oficial do GitHub, fixada pelo commit (v4.2.2) para não mudar sem aviso
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      # ecCodes do ECMWF para Python pelo PyPI (rodas binárias, versões fixas): o pacote do apt levava 15 minutos
+      - name: Instalar o ecCodes e o NumPy (ambiente isolado, versões fixas)
+        run: |
+          /usr/bin/python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q --only-binary=:all: -r scripts/requisitos_temperatura.txt
+          /tmp/venv/bin/python -I -c "import eccodes, numpy; print('ecCodes', eccodes.codes_get_api_version(), 'NumPy', numpy.__version__)"
+
+      - name: Baixar e processar a temperatura (GFS e WRF)
+        env:
+          REPROCESSAR: ${{ inputs.reprocessar && '1' || '0' }}
+        run: /tmp/venv/bin/python -I scripts/baixar_temperatura.py altas-temperaturas/dados
+
+      - name: Gravar se mudou
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add altas-temperaturas/dados
+          if git diff --cached --quiet; then
+            echo "Nada novo."
+            exit 0
+          fi
+          git commit -m "Altas temperaturas: dados atualizados ($(date -u +'%Y-%m-%d %H:%M') UTC)"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1
