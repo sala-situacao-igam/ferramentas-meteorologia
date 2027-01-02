@@ -1,37 +1,38 @@
 {
  "gfs": {
   "resultado": "ok",
-  "rodada": "2027-01-01",
-  "dias": 15,
+  "rodada": "2027-01-02",
+  "dias": 8,
   "dias_max": 15,
-  "em": "2027-01-01T10:26Z"
+  "em": "2027-01-02T04:26Z",
+  "detalhe": "dia 9 (f228) ainda não publicado: GFS f228: HTTP 404"
  },
  "wrf": {
   "resultado": "ok",
   "rodada": "2027-01-01",
   "dias": 6,
   "dias_max": 6,
-  "em": "2027-01-01T10:26Z"
+  "em": "2027-01-02T04:26Z"
  },
  "ecmwf": {
   "resultado": "ok",
   "rodada": "2027-01-01",
   "dias": 14,
   "dias_max": 14,
-  "em": "2027-01-01T10:26Z"
+  "em": "2027-01-02T04:26Z"
  },
  "ecmwf01": {
   "resultado": "ok",
   "rodada": "2027-01-01",
   "dias": 14,
   "dias_max": 14,
-  "em": "2027-01-01T10:26Z"
+  "em": "2027-01-02T04:26Z"
  },
  "monan": {
   "resultado": "ok",
   "rodada": "2027-01-01",
   "dias": 10,
   "dias_max": 10,
-  "em": "2027-01-01T10:26Z"
+  "em": "2027-01-02T04:26Z"
  }
 }
